@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}My projects | Momentum{% endblock %}
+
+{% block content %}
+<header class="time-page-hero d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-4 mb-4">
+  <div>
+    <p class="time-page-eyebrow mb-2">Project workspace</p>
+    <h1 class="mb-2">My projects</h1>
+    <p class="text-muted mb-0">Choose a project to view its details and track your time.</p>
+  </div>
+
+  <!-- SCRUM-41: Logged-in users can create a project from their project list. -->
+  <a class="btn btn-primary" href="{{ url_for('projects.create') }}">
+    Create project
+  </a>
+</header>
+
+  {% if projects %}
+    {% for group in project_groups %}
+      {% if group.projects %}
+        <section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="{{ group.heading|lower|replace(' ', '-') }}">
+          <div class="project-group-heading">
+            <div>
+              <p class="project-group-eyebrow mb-1">Project collection</p>
+              <h2 id="{{ group.heading|lower|replace(' ', '-') }}" class="h4 mb-0">{{ group.heading }}</h2>
+            </div>
+            <span class="time-entry-count">{{ group.projects|length }} project{% if group.projects|length != 1 %}s{% endif %}</span>
+          </div>
+          <div class="row g-4">
+            {% for project in group.projects %}
+              <div class="col-12 col-md-6 col-xl-4">
+                <article class="card h-100 shadow-sm">
+                  {% if project.cover_image_path %}
+                    <img
+                      class="card-img-top project-cover project-cover-card"
+                      src="{{ url_for('projects.project_cover_image', project_id=project.project_id) }}"
+                      alt="Cover image for {{ project.name }}"
+                    >
+                  {% else %}
+                    <div class="project-cover-placeholder project-cover-card" aria-label="No cover image">
+                      No cover image
+                    </div>
+                  {% endif %}
+                  <div class="card-body d-flex flex-column">
+                    <h3 class="card-title h5">{{ project.name }}</h3>
+                    <p class="card-text">
+                      Your role:
+                      {% if project.role|lower == "owner" %}
+                        <span class="badge role-owner">Owner</span>
+                      {% elif project.role|lower == "collaborator" %}
+                        <span class="badge role-collaborator">Collaborator</span>
+                      {% else %}
+                        <span class="badge role-viewer">Viewer</span>
+                      {% endif %}
+                    </p>
+                    <a
+                      class="btn btn-primary mt-auto mb-2"
+                      href="{{ project.details_url }}"
+                      aria-label="Open {{ project.name }} details and time tracker"
+                    >Open project</a>
+                    <a class="btn btn-outline-primary" href="{{ project.members_url }}">
+                      View members
+                    </a>
+                    {% if project.role|lower == "owner" %}
+                      <a class="btn btn-outline-primary mt-2" href="{{ project.add_member_url }}">
+                        Add collaborator or viewer
+                      </a>
+                    {% endif %}
+                  </div>
+                </article>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    <section class="app-panel text-center" role="status" aria-labelledby="empty-projects-heading">
+      <h2 id="empty-projects-heading" class="h4">No projects to show</h2>
+      <p class="text-muted mb-0">
+        You do not currently own, collaborate on, or view any projects.
+      </p>
+    </section>
+  {% endif %}
+{% endblock %}

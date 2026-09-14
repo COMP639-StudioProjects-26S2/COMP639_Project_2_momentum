@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}Activity report | Momentum{% endblock %}
+
+{% block content %}
+  <nav aria-label="Breadcrumb" class="project-breadcrumb mb-3">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('projects.project_list') }}">
+          My projects
+        </a>
+      </li>
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">
+          {{ project.name }}
+        </a>
+      </li>
+      <li class="breadcrumb-item active" aria-current="page">
+        Activity report
+      </li>
+    </ol>
+  </nav>
+
+  {% include "projects/_view_tabs.html" %}
+
+  <section class="time-page-hero mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-4">
+      <div>
+        <p class="time-page-eyebrow mb-2">Activity report</p>
+
+        <h1 class="mb-2">{{ project.name }}</h1>
+
+        <p class="text-muted mb-0">
+          Your tracked time grouped by activity.
+        </p>
+      </div>
+
+    </div>
+  </section>
+
+  {% if activities %}
+    <div class="row g-4">
+      <div class="col-12 col-lg-4">
+        <section
+          class="card activity-total-card h-100 border-0 text-white shadow-sm"
+        >
+          <div class="card-body p-4 d-flex flex-column justify-content-between">
+            <div>
+              <p class="text-uppercase small fw-semibold opacity-75 mb-2">
+                Total tracked time
+              </p>
+
+              <p class="display-5 fw-bold mb-1">
+                {{ total_hours }} hours
+              </p>
+
+              <p class="mb-0 opacity-75">
+                Your time on this project
+              </p>
+            </div>
+
+            <p class="small mb-0 mt-5 opacity-75">
+              Sum of all activity totals
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <div class="col-12 col-lg-8">
+        <section class="card h-100 border-0 shadow-sm">
+          <div class="card-header bg-white border-0 px-4 pt-4 pb-2">
+            <h2 class="h4 mb-1">
+              Activity breakdown
+            </h2>
+
+            <p class="text-muted small mb-0">
+              Only your own recorded time is included.
+            </p>
+          </div>
+
+          <div class="card-body px-4 pb-4">
+            <div class="list-group list-group-flush">
+              {% for activity in activities %}
+                <div class="list-group-item px-0 py-3">
+                  <div class="d-flex justify-content-between align-items-center gap-3">
+                    <div class="d-flex align-items-center gap-3">
+                      <div
+                        class="rounded-circle bg-secondary-subtle text-secondary-emphasis fw-bold d-flex align-items-center justify-content-center"
+                        style="width: 42px; height: 42px;"
+                        aria-hidden="true"
+                      >
+                        {{ activity.name[0]|upper }}
+                      </div>
+
+                      <span class="fw-semibold">
+                        {{ activity.name }}
+                      </span>
+                    </div>
+
+                    <span class="badge rounded-pill text-bg-light border fs-6">
+                      {{ activity.total_hours }} hours
+                    </span>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  {% else %}
+    <section class="card border-0 shadow-sm" role="status">
+      <div class="card-body p-5 text-center">
+        <div class="display-6 text-secondary mb-3" aria-hidden="true">
+          0.00
+        </div>
+
+        <h2 class="h4">
+          No activity data yet
+        </h2>
+
+        <p class="text-muted mb-3">
+          You have not recorded any time on this project.
+        </p>
+
+        <a
+          class="btn btn-dark"
+          href="{{ url_for('time_entries.create', project_id=project.project_id) }}"
+        >
+          Track time
+        </a>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

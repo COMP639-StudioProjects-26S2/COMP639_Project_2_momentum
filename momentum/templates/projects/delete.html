@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Delete {{ project.name }} | Momentum{% endblock %}
+
+{% block content %}
+  <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('projects.project_list') }}">My projects</a>
+      </li>
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">
+          {{ project.name }}
+        </a>
+      </li>
+      <li class="breadcrumb-item active" aria-current="page">Delete project</li>
+    </ol>
+  </nav>
+
+  <section class="card shadow-sm">
+    <div class="card-body">
+      <h1 class="h3">Delete {{ project.name }}?</h1>
+
+      {% if has_time_entries %}
+        <div class="alert alert-danger" role="alert">
+          This project cannot be deleted because it contains tracked time.
+        </div>
+
+        <a
+          class="btn btn-secondary"
+          href="{{ url_for('projects.view_project', project_id=project.project_id) }}"
+        >
+          Return to project
+        </a>
+      {% else %}
+        <div class="alert alert-warning" role="alert">
+          This deletion is permanent. The project, its memberships and its
+          cover image will be removed and cannot be recovered.
+        </div>
+
+        <form method="post">
+          <input type="hidden" name="confirm_delete" value="yes">
+
+          <button class="btn btn-danger" type="submit">
+            Permanently delete project
+          </button>
+
+          <a
+            class="btn btn-secondary"
+            href="{{ url_for('projects.view_project', project_id=project.project_id) }}"
+          >
+            Cancel
+          </a>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

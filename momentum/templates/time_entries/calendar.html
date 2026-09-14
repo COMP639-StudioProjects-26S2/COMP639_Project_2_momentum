@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}My calendar | Momentum{% endblock %}
+{% block content %}
+<section class="calendar-heading"><div><p class="eyebrow">{{ "Daily" if view == "day" else "Weekly" }} view</p><h1 class="mb-1">My calendar</h1><p class="text-muted mb-0">{{ range_start.strftime('%d %B %Y') if view == 'day' else range_start.strftime('%d') ~ '–' ~ range_end.strftime('%d %B %Y') }}</p></div><a class="btn btn-primary" href="{{ url_for('time_entries.create_from_timeline', next=request.full_path) }}">+ Add time entry</a></section>
+
+<section class="calendar-toolbar" aria-label="Calendar controls">
+  <div class="btn-group" role="group" aria-label="Calendar view"><a class="btn btn-outline-secondary{% if view == 'day' %} active{% endif %}" href="{{ day_url }}">Day</a><a class="btn btn-outline-secondary{% if view == 'week' %} active{% endif %}" href="{{ week_url }}">Week</a></div>
+  <nav class="calendar-navigation" aria-label="Calendar period navigation">{% if not is_current_period %}<a class="btn btn-outline-primary" href="{{ today_url }}">Back to this {{ view }}</a>{% endif %}<a id="calendar-previous" class="btn btn-outline-secondary" href="{{ previous_url }}" aria-label="Previous {{ view }}">←</a><a id="calendar-next" class="btn btn-outline-secondary" href="{{ next_url }}" aria-label="Next {{ view }}">→</a>
+    <details class="calendar-date-picker" id="calendar-date-picker" {% if picker_open %}open{% endif %}><summary class="btn btn-outline-secondary"><span>{{ range_start.strftime('%d %b') }}{% if range_end != range_start %}–{{ range_end.strftime('%d %b %Y') }}{% else %} {{ range_start.year }}{% endif %}</span><span class="calendar-chevron" aria-hidden="true"></span></summary>
+      <div class="calendar-date-picker-panel"><section class="picker-month-panel" aria-label="Choose a date"><header class="picker-panel-header"><strong>{{ picker_month.strftime('%B %Y') }}</strong><span class="picker-header-actions"><a href="{{ url_for('time_entries.calendar_view', week=week_start.isoformat(), view=view, picker='open', picker_month=picker_previous_month, projects=request.args.get('projects'), full_day=request.args.get('full_day')) }}" aria-label="Previous month">↑</a><a href="{{ url_for('time_entries.calendar_view', week=week_start.isoformat(), view=view, picker='open', picker_month=picker_next_month, projects=request.args.get('projects'), full_day=request.args.get('full_day')) }}" aria-label="Next month">↓</a></span></header>
+        <div class="picker-weekdays" aria-hidden="true">{% for weekday in ['M','T','W','T','F','S','S'] %}<span>{{ weekday }}</span>{% endfor %}</div><div class="picker-days">{% for picker_week in picker_weeks %}{% for picker_day in picker_week %}<a class="picker-day{% if picker_day.month != picker_month.month %} picker-day-muted{% endif %}{% if picker_day >= range_start and picker_day <= range_end %} picker-day-selected{% endif %}" href="{{ url_for('time_entries.calendar_view', view=view, date=picker_day.isoformat() if view == 'day' else None, week=picker_day.isoformat() if view == 'week' else None, projects=request.args.get('projects'), full_day=request.args.get('full_day')) }}" aria-label="Show {{ 'day' if view == 'day' else 'week containing' }} {{ picker_day.strftime('%d %B %Y') }}">{{ picker_day.day }}</a>{% endfor %}{% endfor %}</div></section>
+        <section class="picker-year-panel" aria-label="Choose a month"><header class="picker-panel-header"><strong>{{ picker_month.year }}</strong></header><div class="picker-months">{% for month in picker_months %}<a class="picker-month{% if month.is_selected %} picker-month-selected{% endif %}" href="{{ url_for('time_entries.calendar_view', week=week_start.isoformat(), view=view, picker='open', picker_month=month.value, projects=request.args.get('projects'), full_day=request.args.get('full_day')) }}">{{ month.short_name }}</a>{% endfor %}</div></section></div>
+    </details>
+  </nav>
+</section>
+
+<details class="calendar-filters"><summary class="btn btn-outline-secondary"><span>Projects</span>{% if selected_projects %}<span class="filter-count">{{ selected_projects|length }}</span>{% else %}<span class="filter-state">All</span>{% endif %}<span class="filter-chevron" aria-hidden="true"></span></summary><form method="get" class="calendar-filter-form"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="{{ 'date' if view == 'day' else 'week' }}" value="{{ range_start.isoformat() }}">{% if full_day %}<input type="hidden" name="full_day" value="1">{% endif %}<fieldset><legend class="visually-hidden">Projects to display</legend>{% for project in projects %}<label class="calendar-project-option" title="{{ project.name }}"><input type="checkbox" name="projects" value="{{ project.project_id }}" {% if project.selected %}checked{% endif %}><span class="project-marker" style="--project-colour:{{ project.colour }}" aria-hidden="true">{{ loop.index }}</span><span class="calendar-project-name">{{ project.name }}</span></label>{% endfor %}</fieldset><div class="calendar-filter-actions"><a class="btn btn-sm btn-link" href="{{ url_for('time_entries.calendar_view', view=view, date=range_start.isoformat() if view == 'day' else None, week=range_start.isoformat() if view == 'week' else None) }}">Show all</a><button class="btn btn-sm btn-primary" type="submit">Apply</button></div></form></details>
+{% if projects %}<div class="calendar-legend" aria-label="Project colour and number legend">{% for project in projects %}<span><span class="project-marker" style="--project-colour:{{ project.colour }}" aria-hidden="true">{{ loop.index }}</span>{{ project.name }}</span>{% endfor %}</div>{% endif %}
+<div class="calendar-range-control"><span>Showing {{ "%02d:00"|format(grid_start_hour) }}–{{ "%02d:00"|format(grid_end_hour) }} <span class="visually-hidden">Full-day view spans 12 AM to 11 PM.</span></span><a href="{{ range_toggle_url }}">{{ "Show working hours" if full_day else "Show full day" }}</a></div>
+
+<section id="calendar" class="week-calendar calendar-{{ view }}" aria-label="{{ view|capitalize }} time-entry calendar" data-mobile-default="{{ 'true' if not request.args.get('view') else 'false' }}"><div class="calendar-time-heading" aria-hidden="true">Time</div>{% for day in calendar_days %}<header class="calendar-day-header{% if day.is_today %} calendar-day-today{% endif %}" aria-label="{{ day.full_label }}; {{ day.total_hours }} hours recorded"><span>{{ day.weekday }}</span><strong>{{ day.day_number }}</strong><small>{{ day.total_hours }}h</small></header>{% endfor %}
+  <div class="calendar-grid-body" style="--calendar-grid-height:{{ grid_height }}px;--calendar-days:{{ calendar_days|length }}"><div class="calendar-time-axis" aria-hidden="true">{% for slot in time_slots %}<span class="calendar-time-label" style="top:{{ slot.top }}px">{{ slot.label }}</span>{% endfor %}</div>
+  {% for day in calendar_days %}<article class="calendar-day-column calendar-day-clickable{% if day.is_today %} calendar-day-column-today{% endif %}" aria-label="{{ day.full_label }}. Click empty space to select a time, or double-click to add an entry." data-entry-date="{{ day.iso_date }}" data-grid-start="{{ grid_start_hour }}" data-pixels-hour="{{ pixels_per_hour }}">{% for slot in time_slots %}<span class="calendar-hour-line" style="top:{{ slot.top }}px" aria-hidden="true"></span>{% endfor %}{% if day.is_today and current_time_top >= 0 and current_time_top <= grid_height %}<span class="calendar-current-time" style="top:{{ current_time_top }}px" aria-label="Current time"></span>{% endif %}<div class="calendar-day-events">
+    {% for entry in day.entries %}<div class="calendar-entry-wrap-box" draggable="true" data-entry-id="{{ entry.time_entry_id }}" data-start="{{ entry.start_iso }}" data-end="{{ entry.end_iso }}" data-duration="{{ entry.original_duration_minutes }}" data-reschedule-url="{{ url_for('time_entries.reschedule', entry_id=entry.time_entry_id) }}" style="top: {{ entry.top }}px; height: {{ entry.height }}px; left: {{ entry.left }}%; width: {{ entry.width }}%; --entry-colour: {{ entry.colour }}"><button class="calendar-entry{% if entry.is_compact %} calendar-entry-compact{% endif %}{% if entry.is_continuation %} calendar-entry-continuation{% endif %}{% if entry.continues_next_day %} calendar-entry-continues{% endif %}" type="button" aria-label="Show details for {{ entry.activity }} in {{ entry.project_name }}, {{ entry.full_start_time }} to {{ entry.full_end_time }}" aria-haspopup="dialog" data-dialog="entry-{{ day.iso_date }}-{{ loop.index }}"><span class="calendar-entry-time">{{ entry.start_time }}–{{ entry.end_time }}</span>{% if not entry.is_compact %}{% if entry.is_continuation %}<span>Continued from previous day</span>{% endif %}<strong>{{ entry.activity }}</strong><span class="calendar-entry-project">{{ entry.project_name }}</span>{% if entry.continues_next_day %}<span>Continues next day</span>{% endif %}{% endif %}</button><button class="calendar-resize-handle" type="button" draggable="false" aria-label="Resize {{ entry.activity }}">↕</button></div>
+    <dialog class="calendar-entry-dialog" id="entry-{{ day.iso_date }}-{{ loop.index }}" aria-labelledby="entry-title-{{ day.iso_date }}-{{ loop.index }}"><form method="dialog"><button class="dialog-close" aria-label="Close details">×</button></form><h2 class="h5" id="entry-title-{{ day.iso_date }}-{{ loop.index }}">{{ entry.activity }}</h2><dl><dt>Project</dt><dd>{{ entry.project_name }}</dd><dt>Time</dt><dd>{{ entry.full_start_time }}–{{ entry.full_end_time }}</dd><dt>Description</dt><dd>{{ entry.description or 'No description provided' }}</dd></dl><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-primary" href="{{ url_for('time_entries.edit', entry_id=entry.time_entry_id, next=request.full_path) }}">Edit</a><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('time_entries.duplicate', entry_id=entry.time_entry_id, next=request.full_path) }}">Duplicate</a><form method="post" action="{{ url_for('time_entries.delete', entry_id=entry.time_entry_id) }}" onsubmit="return confirm('Delete this time entry? This action cannot be undone.');"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form></div></dialog>{% endfor %}
+  </div></article>{% endfor %}</div>
+</section><p class="text-muted small mt-3">Times are shown in {{ timezone_name }}. Use ←/→ to change period, T for today, and D/W to switch views.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const calendar = document.getElementById('calendar');
+  const picker = document.getElementById('calendar-date-picker');
+  // Keep the month grid and add direct navigation to any month and year.
+  if (picker) {
+    const header = picker.querySelector('.picker-year-panel .picker-panel-header');
+    const month = document.createElement('select');
+    month.className = 'form-select form-select-sm';
+    month.setAttribute('aria-label', 'Choose month');
+    {% for month in picker_months %}
+    month.add(new Option({{ month.short_name|tojson }}, {{ loop.index }}, false, {{ 'true' if month.is_selected else 'false' }}));
+    {% endfor %}
+    const year = document.createElement('input');
+    year.type = 'number';
+    year.min = '2';
+    year.max = '9998';
+    year.value = {{ picker_month.year|tojson }};
+    year.className = 'form-control form-control-sm';
+    year.setAttribute('aria-label', 'Choose year');
+    const form = document.createElement('form');
+    form.className = 'd-flex gap-2';
+    const go = document.createElement('button');
+    go.type = 'submit';
+    go.className = 'btn btn-sm btn-primary';
+    go.textContent = 'Go';
+    form.append(month, year, go);
+    header.replaceChildren(form);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const url = new URL(location.href);
+      url.searchParams.set('picker', 'open');
+      url.searchParams.set('picker_month', `${year.value.padStart(4, '0')}-${month.value.padStart(2, '0')}`);
+      location.href = url;
+    });
+  }
+  if (picker) {
+    document.addEventListener('click', event => { if (picker.open && !picker.contains(event.target)) picker.removeAttribute('open'); });
+    document.addEventListener('keydown', event => { if (event.key === "Escape" && picker.open) { picker.removeAttribute('open'); picker.querySelector('summary').focus(); } });
+  }
+
+  document.querySelectorAll('[data-dialog]').forEach(button => button.addEventListener('click', event => {
+    event.stopPropagation();
+    document.getElementById(button.dataset.dialog).showModal();
+  }));
+
+  const timeText = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  let draggedEntry = null;
+  let dragOffsetY = 0;
+  const selectedSlot = (day, event, offsetY = 0) => {
+    const rect = day.getBoundingClientRect();
+    const rawMinutes = Number(day.dataset.gridStart) * 60 + ((event.clientY - offsetY - rect.top) / Number(day.dataset.pixelsHour)) * 60;
+    const startMinutes = Math.max(0, Math.min(1410, Math.floor(rawMinutes / 30) * 30));
+    return {startMinutes, top: (startMinutes - Number(day.dataset.gridStart) * 60) / 60 * Number(day.dataset.pixelsHour)};
+  };
+  const openEntryForm = (day, startMinutes) => {
+    const url = new URL({{ create_entry_url|tojson }}, window.location.origin);
+    url.searchParams.set('entry_date', day.dataset.entryDate);
+    url.searchParams.set('end_date', day.dataset.entryDate);
+    url.searchParams.set('start_time', timeText(startMinutes));
+    url.searchParams.set('end_time', timeText(startMinutes + 30));
+    window.location.href = url;
+  };
+  document.querySelectorAll('.calendar-day-clickable').forEach(day => {
+    day.addEventListener('click', event => {
+      if (event.target.closest('.calendar-entry-wrap-box, dialog')) return;
+      const slot = selectedSlot(day, event);
+      document.querySelectorAll('.calendar-slot-selection').forEach(element => element.remove());
+      const selection = document.createElement('div');
+      selection.className = 'calendar-slot-selection';
+      selection.style.top = `${slot.top}px`;
+      selection.style.height = `${Number(day.dataset.pixelsHour) / 2}px`;
+      selection.setAttribute('role', 'status');
+      selection.textContent = `${timeText(slot.startMinutes)}–${timeText(slot.startMinutes + 30)}`;
+      day.appendChild(selection);
+    });
+    day.addEventListener('dblclick', event => {
+      if (event.target.closest('.calendar-entry-wrap-box, dialog')) return;
+      openEntryForm(day, selectedSlot(day, event).startMinutes);
+    });
+    day.addEventListener('dragover', event => {
+      if (event.dataTransfer.types.includes('text/plain')) event.preventDefault();
+    });
+    day.addEventListener('drop', event => {
+      event.preventDefault();
+      const entryId = event.dataTransfer.getData('text/plain');
+      const entry = draggedEntry;
+      if (!entry || entry.dataset.entryId !== entryId) return;
+      const slot = selectedSlot(day, event, dragOffsetY);
+      updateEntry(entry, localIso(day.dataset.entryDate, slot.startMinutes), Number(entry.dataset.duration));
+    });
+  });
+
+  const localIso = (dateText, minutes) => {
+    const value = new Date(`${dateText}T00:00:00`);
+    value.setMinutes(minutes);
+    const date = `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+    return `${date}T${timeText(value.getHours() * 60 + value.getMinutes())}`;
+  };
+  const addMinutes = (isoText, minutes) => {
+    const value = new Date(isoText);
+    value.setMinutes(value.getMinutes() + minutes);
+    return localIso(`${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`, value.getHours() * 60 + value.getMinutes());
+  };
+  const updateEntry = async (entry, startIso, duration, originalHeight = entry.style.height) => {
+    const body = new URLSearchParams({start_timestamp: startIso, end_timestamp: addMinutes(startIso, duration)});
+    try {
+      const response = await fetch(entry.dataset.rescheduleUrl, {method: 'POST', body, headers: {'X-Requested-With': 'calendar'}});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The time entry could not be updated.');
+      location.reload();
+    } catch (error) {
+      entry.style.height = originalHeight;
+      alert(error.message);
+    }
+  };
+
+  document.querySelectorAll('.calendar-entry-wrap-box').forEach(entry => {
+    entry.addEventListener('dragstart', event => {
+      if (event.target.closest('.calendar-resize-handle')) { event.preventDefault(); return; }
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', entry.dataset.entryId);
+      draggedEntry = entry;
+      dragOffsetY = event.clientY - entry.getBoundingClientRect().top;
+      entry.classList.add('calendar-entry-dragging');
+    });
+    entry.addEventListener('dragend', () => {
+      entry.classList.remove('calendar-entry-dragging');
+      draggedEntry = null;
+    });
+    const handle = entry.querySelector('.calendar-resize-handle');
+    handle.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      entry.draggable = false;
+      handle.setPointerCapture(event.pointerId);
+      const startY = event.clientY;
+      const originalDuration = Number(entry.dataset.duration);
+      const pixelsHour = Number(entry.closest('.calendar-day-clickable').dataset.pixelsHour);
+      const originalHeight = entry.getBoundingClientRect().height;
+      const originalStyleHeight = entry.style.height;
+      const onMove = moveEvent => {
+        const duration = Math.max(15, Math.round((originalDuration + (moveEvent.clientY - startY) / pixelsHour * 60) / 15) * 15);
+        entry.style.height = `${Math.max(12, originalHeight + (duration - originalDuration) / 60 * pixelsHour)}px`;
+        handle.dataset.duration = duration;
+      };
+      const onEnd = endEvent => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onEnd);
+        handle.removeEventListener('pointercancel', onEnd);
+        entry.draggable = true;
+        const duration = Number(handle.dataset.duration || originalDuration);
+        delete handle.dataset.duration;
+        if (endEvent.type === 'pointercancel' || duration === originalDuration) {
+          entry.style.height = originalStyleHeight;
+        } else {
+          updateEntry(entry, entry.dataset.start, duration, originalStyleHeight);
+        }
+      };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onEnd);
+      handle.addEventListener('pointercancel', onEnd);
+    });
+  });
+
+  document.addEventListener('keydown', event => {
+    if (/input|select|textarea/i.test(event.target.tagName) || event.ctrlKey || event.metaKey || event.altKey) return;
+    const links = {ArrowLeft: document.getElementById('calendar-previous'), ArrowRight: document.getElementById('calendar-next')};
+    if (links[event.key]) links[event.key].click();
+    if (event.key.toLowerCase() === 't') location.href = {{ today_url|tojson }};
+    if (event.key.toLowerCase() === 'd') location.href = {{ day_url|tojson }};
+    if (event.key.toLowerCase() === 'w') location.href = {{ week_url|tojson }};
+  });
+  let startX = null;
+  calendar?.addEventListener('touchstart', event => { startX = event.changedTouches[0].clientX; }, {passive: true});
+  calendar?.addEventListener('touchend', event => { if (startX === null) return; const delta = event.changedTouches[0].clientX - startX; if (Math.abs(delta) > 70) document.getElementById(delta > 0 ? 'calendar-previous' : 'calendar-next').click(); startX = null; }, {passive: true});
+  if (calendar?.dataset.mobileDefault === 'true' && matchMedia('(max-width:767px)').matches) location.replace({{ day_url|tojson }});
+  document.querySelector('.calendar-current-time')?.scrollIntoView({block: 'center'});
+})();
+</script>
+{% endblock %}

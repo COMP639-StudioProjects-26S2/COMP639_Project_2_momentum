@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Momentum{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  </head>
+  {% set current_endpoint = request.endpoint or '' %}
+  {% set immersive_endpoints = ('home', 'auth.login') %}
+  <body class="{% if current_endpoint in immersive_endpoints %}immersive-page{% else %}site-page{% endif %}">
+    {% if current_endpoint not in immersive_endpoints %}
+    <header class="site-header text-white">
+      <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
+        <div class="container">
+          <a href="{{ url_for('home') }}" class="navbar-brand brand d-inline-flex align-items-center gap-2">
+            <span class="brand-mark" aria-hidden="true">M</span>
+            <span>Momentum</span>
+          </a>
+
+          <button
+            class="navbar-toggler"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#mainNavigation"
+            aria-controls="mainNavigation"
+            aria-expanded="false"
+            aria-label="Open navigation"
+          >
+            <span class="navbar-toggler-icon"></span>
+          </button>
+
+          <div class="collapse navbar-collapse" id="mainNavigation">
+            {% if session.get('user_id') %}
+              <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
+                <li class="nav-item">
+                  <a
+                    class="nav-link{% if current_endpoint.startswith('projects.') %} active{% endif %}"
+                    href="{{ url_for('projects.project_list') }}"
+                    {% if current_endpoint.startswith('projects.') %}aria-current="page"{% endif %}
+                  >Projects</a>
+                </li>
+
+                <li class="nav-item dropdown">
+                  <button
+                    class="nav-link dropdown-toggle{% if (current_endpoint.startswith('time_entries.') and current_endpoint != 'time_entries.calendar_view') or current_endpoint == 'reports.visual_overview' %} active{% endif %}"
+                    type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >Time</button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'time_entries.overall_timeline' %} active{% endif %}" href="{{ url_for('time_entries.overall_timeline') }}">
+                        <span class="dropdown-item-title">My timeline</span>
+                        <span class="dropdown-item-description">Review and manage time entries</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'time_entries.project_time_summary' %} active{% endif %}" href="{{ url_for('time_entries.project_time_summary') }}">
+                        <span class="dropdown-item-title">My summary</span>
+                        <span class="dropdown-item-description">Compare time across projects</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'reports.visual_overview' %} active{% endif %}" href="{{ url_for('reports.visual_overview') }}">
+                        <span class="dropdown-item-title">Daily time by project</span>
+                        <span class="dropdown-item-description">Compare daily time across projects</span>
+                      </a>
+                    </li>
+                  </ul>
+                </li>
+
+                <li class="nav-item dropdown">
+                  <button
+                    class="nav-link dropdown-toggle{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet') %} active{% endif %}"
+                    type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >Export</button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'reports.export_timesheet' %} active{% endif %}" href="{{ url_for('reports.export_timesheet') }}">
+                        <span class="dropdown-item-title">Project timesheets</span>
+                        <span class="dropdown-item-description">Choose projects and a date range</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.export_timesheet') }}">
+                        <span class="dropdown-item-title">My time entries</span>
+                        <span class="dropdown-item-description">Preview or download by timestamp</span>
+                      </a>
+                    </li>
+                  </ul>
+                </li>
+
+                <li class="nav-item">
+                  <a
+                    class="nav-link{% if current_endpoint == 'time_entries.calendar_view' %} active{% endif %}"
+                    href="{{ url_for('time_entries.calendar_view') }}"
+                    {% if current_endpoint == 'time_entries.calendar_view' %}aria-current="page"{% endif %}
+                  >Calendar</a>
+                </li>
+
+                <li class="nav-item dropdown account-menu ms-lg-2">
+                  <button
+                    class="nav-link dropdown-toggle account-trigger"
+                    type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    aria-label="Open account menu for {{ session.get('username') }}"
+                  >
+                    {% if session.get('has_profile_image') %}
+                      <img class="user-avatar" src="{{ url_for('profile.profile_image') }}" alt="">
+                    {% else %}
+                      <span class="user-avatar" aria-hidden="true">{{ session.get('username', 'U')[0] | upper }}</span>
+                    {% endif %}
+                    <span class="account-name">{{ session.get('username') }}</span>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li class="account-summary">
+                      <span class="small text-muted">Signed in as</span>
+                      <strong>{{ session.get('username') }}</strong>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item dropdown-item-single" href="{{ url_for('auth.logout') }}">Log out</a></li>
+                  </ul>
+                </li>
+              </ul>
+            {% else %}
+              <div class="navbar-nav ms-auto flex-row gap-2 mt-3 mt-lg-0">
+                <a class="btn btn-outline-light btn-sm" href="{{ url_for('auth.login') }}">Log in</a>
+                <a class="btn btn-light btn-sm text-primary" href="{{ url_for('auth.register') }}">Create account</a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </nav>
+    </header>
+    {% endif %}
+    <main class="{% if current_endpoint in immersive_endpoints %}immersive-main{% else %}container py-4{% endif %}">
+      {% set time_view_endpoints = (
+        'time_entries.overall_timeline',
+        'time_entries.project_time_summary',
+        'reports.visual_overview'
+      ) %}
+      {% set export_view_endpoints = (
+        'reports.export_timesheet',
+        'timesheet_export.export_timesheet'
+      ) %}
+
+      {% if current_endpoint in time_view_endpoints %}
+        <nav class="view-tabs" aria-label="Time views">
+          <a
+            class="view-tab{% if current_endpoint == 'time_entries.overall_timeline' %} active{% endif %}"
+            href="{{ url_for('time_entries.overall_timeline') }}"
+            {% if current_endpoint == 'time_entries.overall_timeline' %}aria-current="page"{% endif %}
+          >Timeline</a>
+          <a
+            class="view-tab{% if current_endpoint == 'time_entries.project_time_summary' %} active{% endif %}"
+            href="{{ url_for('time_entries.project_time_summary') }}"
+            {% if current_endpoint == 'time_entries.project_time_summary' %}aria-current="page"{% endif %}
+          >Summary</a>
+          <a
+            class="view-tab{% if current_endpoint == 'reports.visual_overview' %} active{% endif %}"
+            href="{{ url_for('reports.visual_overview') }}"
+            {% if current_endpoint == 'reports.visual_overview' %}aria-current="page"{% endif %}
+          >Daily by project</a>
+        </nav>
+      {% elif current_endpoint in export_view_endpoints %}
+        <nav class="view-tabs" aria-label="Export views">
+          <a
+            class="view-tab{% if current_endpoint == 'reports.export_timesheet' %} active{% endif %}"
+            href="{{ url_for('reports.export_timesheet') }}"
+            {% if current_endpoint == 'reports.export_timesheet' %}aria-current="page"{% endif %}
+          >Project timesheets</a>
+          <a
+            class="view-tab{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}"
+            href="{{ url_for('timesheet_export.export_timesheet') }}"
+            {% if current_endpoint == 'timesheet_export.export_timesheet' %}aria-current="page"{% endif %}
+          >My time entries</a>
+        </nav>
+      {% endif %}
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+    {% if current_endpoint not in immersive_endpoints %}
+    <footer class="site-footer">
+      <div class="container site-footer-content">
+        <div>
+          <a class="site-footer-brand" href="{{ url_for('home') }}">Momentum</a>
+          <p class="site-footer-tagline mb-0">Simple project time tracking.</p>
+        </div>
+        <nav class="site-footer-links" aria-label="Footer navigation">
+          <button class="site-footer-link" type="button" data-bs-toggle="modal" data-bs-target="#privacyModal">
+            Privacy
+          </button>
+          <button class="site-footer-link" type="button" data-bs-toggle="modal" data-bs-target="#contactModal">
+            Contact
+          </button>
+        </nav>
+      </div>
+      <div class="container site-footer-meta">
+        <p class="mb-0">&copy; 2026 Momentum &middot; COMP639 Student Project</p>
+      </div>
+    </footer>
+
+    <div class="modal fade" id="privacyModal" tabindex="-1" aria-labelledby="privacyModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="privacyModalLabel">Privacy</h2>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p>Momentum stores account, project, and time-entry information to provide its time-tracking features.</p>
+            <p class="mb-0">This is a COMP639 student project intended for demonstration and assessment. Do not enter sensitive or real-world confidential information.</p>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-primary" type="button" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="contactModal" tabindex="-1" aria-labelledby="contactModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="contactModalLabel">Contact</h2>
+            <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-2">For questions, feedback, or support, contact the Momentum team at:</p>
+            <a href="mailto:momentum@comp639.com">momentum@comp639.com</a>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
+            <a class="btn btn-primary" href="mailto:momentum@comp639.com">Email Momentum</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <script>
+      const activeViewTab = document.querySelector(".view-tabs .view-tab.active");
+      if (activeViewTab && window.matchMedia("(max-width: 767.98px)").matches) {
+        const viewTabs = activeViewTab.closest(".view-tabs");
+        window.requestAnimationFrame(() => {
+          viewTabs.scrollLeft = activeViewTab.offsetLeft
+            - (viewTabs.clientWidth - activeViewTab.clientWidth) / 2;
+        });
+      }
+    </script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

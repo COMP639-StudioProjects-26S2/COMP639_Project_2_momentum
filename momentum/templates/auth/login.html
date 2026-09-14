@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Log in | Momentum{% endblock %}
+
+{% block content %}
+<section class="login-layout">
+  <div class="login-form-panel">
+    <div class="login-form-content">
+      <a class="login-brand" href="{{ url_for('home') }}" aria-label="Momentum home">
+        <span class="login-brand-mark" aria-hidden="true">M</span>
+        <span>Momentum</span>
+      </a>
+
+      <div class="login-heading">
+        <p class="login-eyebrow">Welcome back</p>
+        <h1>Log in</h1>
+        <p>Enter your details to continue to your time tracker.</p>
+      </div>
+
+      {% if errors %}
+        <div class="alert alert-danger" role="alert">
+          <ul class="mb-0">
+            {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        <div class="mb-3">
+          <label for="username" class="form-label">Username</label>
+          <input type="text" id="username" name="username" class="form-control" maxlength="50" required value="{{ form.get('username', '') }}" autocomplete="username">
+        </div>
+
+        <div class="mb-4">
+          <label for="password" class="form-label">Password</label>
+          <div class="position-relative">
+            <input type="password" id="password" name="password" class="form-control pe-5" required autocomplete="current-password">
+            <button type="button" id="toggle-password" class="btn position-absolute top-50 end-0 translate-middle-y" aria-label="Show password" aria-controls="password" title="Show password" hidden>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+                <path id="password-eye-slash" d="m3 3 18 18" hidden/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary login-submit">Log in</button>
+      </form>
+
+      <p class="login-register">
+        Don't have an account?
+        <a href="{{ url_for('auth.register') }}">Register as a user</a>
+      </p>
+    </div>
+  </div>
+
+  <aside class="login-brand-panel">
+    <div>
+      <span class="login-panel-label">Momentum</span>
+      <h2>Plan clearly.<br>Track confidently.</h2>
+      <p>Keep projects, activities, and every hour of work organised in one place.</p>
+    </div>
+  </aside>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const password = document.getElementById('password');
+    const toggle = document.getElementById('toggle-password');
+    const slash = document.getElementById('password-eye-slash');
+    const setVisible = visible => {
+      password.type = visible ? 'text' : 'password';
+      const label = visible ? 'Hide password' : 'Show password';
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+      slash.style.display = visible ? '' : 'none';
+    };
+    slash.removeAttribute('hidden');
+    setVisible(false);
+    password.classList.add('password-toggle-enabled');
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => setVisible(password.type === 'password'));
+    password.form.addEventListener('submit', () => setVisible(false));
+    window.addEventListener('pageshow', () => setVisible(false));
+  })();
+</script>
+{% endblock %}

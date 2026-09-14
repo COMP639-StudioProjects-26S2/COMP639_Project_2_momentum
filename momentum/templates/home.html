@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Momentum | Home{% endblock %}
+
+{% block content %}
+  <section class="welcome-page">
+    <div class="welcome-content">
+      <div class="welcome-brand" aria-label="Momentum">
+        <span class="welcome-brand-mark" aria-hidden="true">M</span>
+        <span>Momentum</span>
+      </div>
+
+      <h1>Make every hour count.</h1>
+
+      <div class="welcome-actions">
+        <a class="btn welcome-primary-action" href="{{ url_for('auth.login') }}">Log in</a>
+        <a class="btn welcome-secondary-action" href="{{ url_for('auth.register') }}">Register as a user</a>
+      </div>
+
+      <p class="welcome-disclaimer">
+        Organise your projects, record your work, and understand where your
+        time goes.
+      </p>
+    </div>
+  </section>
+{% endblock %}

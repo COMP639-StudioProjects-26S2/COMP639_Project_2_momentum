@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Edit {{ project.name }} | Momentum{% endblock %}
+
+{% block content %}
+<section class="app-panel app-panel-wide my-5">
+  <h1>Edit project details</h1>
+  <p class="text-muted">Update the project name or description.</p>
+
+  {% if errors %}
+    <div class="alert alert-danger" role="alert">
+      <ul class="mb-0">
+        {% for error in errors %}
+          <li>{{ error }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    <label class="form-label" for="name">Project name</label>
+    <input
+      class="form-control"
+      id="name"
+      name="name"
+      maxlength="150"
+      required
+      value="{{ form.get('name', '') }}"
+    >
+
+    <label class="form-label mt-3" for="description">
+      Description <span aria-label="optional">(optional)</span>
+    </label>
+    <textarea
+      class="form-control"
+      id="description"
+      name="description"
+      rows="4"
+    >{{ form.get('description', '') }}</textarea>
+
+    <div class="d-flex gap-2 mt-4">
+      <button class="btn btn-primary" type="submit">Save changes</button>
+      <a
+        class="btn btn-outline-secondary"
+        href="{{ url_for('projects.view_project', project_id=project.project_id) }}"
+      >Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

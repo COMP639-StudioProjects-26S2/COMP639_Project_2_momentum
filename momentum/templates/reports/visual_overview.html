@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}Daily time by project | Momentum{% endblock %}
+
+{% block content %}
+<section class="time-page-hero mb-4">
+  <p class="time-page-eyebrow mb-2">Visual report</p>
+  <h1 class="mb-2">Daily time by project</h1>
+  <p class="text-muted mb-0">See where your time goes and compare project effort across each day.</p>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel visual-report-panel mb-4">
+  <div class="visual-report-heading">
+    <div>
+      <h2 class="h5 mb-1">Report options</h2>
+      <p class="text-muted small mb-0">Choose a period or use a quick date range.</p>
+    </div>
+    <div class="btn-group visual-report-presets" role="group" aria-label="Quick date ranges">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-days="7">7 days</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-days="30">30 days</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-preset-days="365">This year</button>
+    </div>
+  </div>
+
+  <form method="post" id="filterForm" class="row g-3 align-items-end visual-report-filters">
+    <div class="col-12 col-md-3">
+      <label for="start_date" class="form-label fw-semibold">Start date</label>
+      <input type="date" id="start_date" name="start_date" class="form-control" value="{{ start_date }}" required>
+    </div>
+    <div class="col-12 col-md-3">
+      <label for="end_date" class="form-label fw-semibold">End date</label>
+      <input type="date" id="end_date" name="end_date" class="form-control" value="{{ end_date }}" required>
+    </div>
+    <div class="col-12 col-md-3">
+      <label for="project_filter" class="form-label fw-semibold">Project</label>
+      <select id="project_filter" name="project_filter" class="form-select">
+        <option value="All"{% if project_filter == 'All' %} selected{% endif %}>All projects</option>
+        {% for project in all_projects %}
+          <option value="{{ project }}"{% if project_filter == project %} selected{% endif %}>{{ project }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-3">
+      <button type="submit" class="btn btn-primary w-100">Update chart</button>
+    </div>
+  </form>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel visual-chart-card" aria-labelledby="chart-heading">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+    <div>
+      <p class="time-page-eyebrow mb-1">Selected period</p>
+      <h2 class="h4 mb-1" id="chart-heading">Hours recorded each day</h2>
+      <p class="text-muted small mb-0">{{ start_date }} to {{ end_date }} · {{ project_filter if project_filter != 'All' else 'All projects' }}</p>
+    </div>
+    {% if datasets %}<span class="badge rounded-pill text-bg-primary">{{ datasets|length }} project{% if datasets|length != 1 %}s{% endif %}</span>{% endif %}
+  </div>
+
+  {% if datasets %}
+    <div class="visual-chart-wrap">
+      <canvas id="timeChart" aria-label="Bar chart of daily hours by project" role="img"></canvas>
+    </div>
+  {% else %}
+    <div class="visual-report-empty text-center">
+      <div class="visual-report-empty-icon" aria-hidden="true">▥</div>
+      <h3 class="h5">No recorded time found</h3>
+      <p class="text-muted mb-0">Try a wider date range or choose a different project.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  function localDateValue(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  document.querySelectorAll("[data-preset-days]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const days = Number(button.dataset.presetDays);
+      const end = new Date();
+      const start = new Date();
+      if (days === 365) {
+        start.setMonth(0, 1);
+      } else {
+        start.setDate(end.getDate() - days + 1);
+      }
+      document.getElementById("start_date").value = localDateValue(start);
+      document.getElementById("end_date").value = localDateValue(end);
+      document.getElementById("filterForm").requestSubmit();
+    });
+  });
+
+  {% if datasets %}
+  const palette = ["#1769aa", "#167d7f", "#c56a18", "#6f5cc2", "#d04f70", "#39708f", "#87911e", "#8b5e3c"];
+  const chartDatasets = {{ datasets | tojson }}.map((dataset, index) => ({
+    ...dataset,
+    backgroundColor: palette[index % palette.length],
+    borderColor: palette[index % palette.length],
+    borderWidth: 0,
+    borderRadius: 5,
+    borderSkipped: false,
+    maxBarThickness: 46,
+  }));
+
+  new Chart(document.getElementById("timeChart"), {
+    type: "bar",
+    data: { labels: {{ labels | tojson }}, datasets: chartDatasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      animation: { duration: 550, easing: "easeOutQuart" },
+      plugins: {
+        legend: {
+          position: "bottom",
+          align: "start",
+          labels: { usePointStyle: true, pointStyle: "rectRounded", padding: 20, color: "#455164" }
+        },
+        tooltip: {
+          backgroundColor: "#172033",
+          titleColor: "#ffffff",
+          bodyColor: "#ffffff",
+          padding: 12,
+          cornerRadius: 8,
+          callbacks: {
+            label: (context) => `${context.dataset.label}: ${Number(context.parsed.y).toFixed(2)} hours`
+          }
+        }
+      },
+      scales: {
+        x: {
+          stacked: true,
+          grid: { display: false },
+          ticks: { color: "#5f6b7a", maxRotation: 45, minRotation: 0 }
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          suggestedMax: 1,
+          title: { display: true, text: "Hours", color: "#455164", font: { weight: "600" } },
+          grid: { color: "rgba(95, 107, 122, 0.14)" },
+          ticks: { color: "#5f6b7a", precision: 0 }
+        }
+      }
+    }
+  });
+  {% endif %}
+</script>
+{% endblock %}

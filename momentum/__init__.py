@@ -1,0 +1,75 @@
+"""Momentum application factory and shared feature registration."""
+
+import os
+
+import psycopg2
+from flask import Flask, jsonify, redirect, render_template, session, url_for
+from dotenv import load_dotenv
+from .routes.timesheet_export import bp as timesheet_export_bp
+
+
+def create_app(test_config=None):
+    """Create one extensible app containing the current feature blueprints."""
+    load_dotenv()
+    app = Flask(__name__)
+    app.config.from_mapping(
+        SECRET_KEY=os.environ.get("SECRET_KEY", "local-development-only"),
+        PROFILE_IMAGE_UPLOAD_DIR=os.path.join(app.instance_path, "profile_images"),
+        PROFILE_IMAGE_MAX_BYTES=5 * 1024 * 1024,
+        PROJECT_COVER_IMAGE_UPLOAD_DIR=os.path.join(
+            app.instance_path, "project_cover_images"
+        ),
+        PROJECT_COVER_IMAGE_MAX_BYTES=5 * 1024 * 1024,
+    )
+
+    if test_config is not None:
+        app.config.update(test_config)
+
+    from .routes.auth import bp as auth_bp
+    from .routes.profile import bp as profile_bp
+    from .routes.projects import bp as projects_bp
+    from .routes.project_members import bp as project_members_bp
+    from .routes.project_time_entries import bp as project_time_entries_bp
+    from .routes.reports import bp as reports_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(profile_bp)
+    app.register_blueprint(projects_bp)
+    app.register_blueprint(project_members_bp)
+    app.register_blueprint(project_time_entries_bp)
+    app.register_blueprint(reports_bp)
+    app.register_blueprint(timesheet_export_bp)
+
+    from .routes.time_entries import bp as time_entries_bp
+
+    app.register_blueprint(time_entries_bp)
+
+    from .db import close_db
+
+    app.teardown_appcontext(close_db)
+
+    @app.get("/")
+    def home():
+        # A signed-in user starts with the work they can act on, rather than a
+        # second welcome screen which only repeats the navigation link.
+        if session.get("user_id") is not None:
+            return redirect(url_for("projects.project_list"))
+        return render_template("home.html")
+
+    @app.get("/health")
+    def health():
+        return jsonify(status="ok")
+
+    @app.errorhandler(403)
+    def forbidden(_error):
+        return render_template("errors/http_error.html", code=403), 403
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        return render_template("errors/http_error.html", code=404), 404
+
+    @app.errorhandler(psycopg2.Error)
+    def database_error(_error):
+        return render_template("errors/database_error.html"), 503
+
+    return app

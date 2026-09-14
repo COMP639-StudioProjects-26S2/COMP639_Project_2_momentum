@@ -1,0 +1,45 @@
+# Local database setup
+
+Use a separate PostgreSQL database per developer, for example
+`momentum_samuel` or `momentum_bella`. Do not use the tutor/deployment database
+for local development.
+
+## First-time setup
+
+1. In pgAdmin, create an empty database.
+2. Copy `.env.example` to `.env` and enter that database's host, port, name,
+   user, and password. Keep `.env` private.
+3. Select the database in pgAdmin's Query Tool and run these scripts in order:
+
+   ```text
+   sql/database_schema.sql
+   sql/database_seed.sql
+   ```
+
+`database_seed.sql` deliberately removes and recreates all Momentum data. It
+is safe only for a disposable development database.
+
+The schema uses a standard PostgreSQL trigger to prevent overlapping entries.
+It does not require database-superuser permissions, so it can also be run on
+PythonAnywhere.
+
+## Verification query
+
+```sql
+SELECT
+    (SELECT COUNT(*) FROM users) AS users,
+    (SELECT COUNT(*) FROM projects) AS projects,
+    (SELECT COUNT(*) FROM project_members) AS memberships,
+    (SELECT COUNT(*) FROM time_entries) AS time_entries;
+```
+
+Expected results: 50 users, 150 projects, 250 memberships, and 1,500 time
+entries. The 100 individual projects have an owner only; the 50 shared projects
+each have an owner, collaborator, and viewer.
+
+## Feature migrations
+
+`001_create_users.sql` remains the focused SCRUM-36 migration. For a fresh
+database, prefer the comprehensive `database_schema.sql`; it includes the same
+users table plus the shared project and time-entry tables. Coordinate changes to
+the comprehensive schema with the database owner before merging them.

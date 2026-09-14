@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}My project summary | Momentum{% endblock %}
+
+{% block content %}
+  <section class="time-page-hero mb-4">
+    <p class="time-page-eyebrow mb-2">Personal time</p>
+    <h1 class="mb-2">My project summary</h1>
+    <p class="text-muted mb-0">
+      See how much time you have tracked across projects you currently own or
+      collaborate on.
+    </p>
+  </section>
+
+  {% if projects %}
+    <section aria-label="Project time totals">
+      <div class="row g-4">
+        {% for project in projects %}
+          <div class="col-12 col-md-6 col-xl-4">
+            <article class="card summary-card h-100">
+              <div class="card-body p-4">
+                <p class="summary-card-label mb-2">
+                  Project
+                </p>
+
+                <h2 class="summary-project-title mb-4">
+                  <a
+                    class="summary-project-link text-decoration-none"
+                    href="{{ url_for('projects.view_project', project_id=project.project_id) }}"
+                  >
+                    {{ project.project_name }}
+                  </a>
+                </h2>
+
+                <div class="border-top pt-3">
+                  <span class="summary-total">
+                    {{ project.total_hours }}
+                  </span>
+                  <span class="text-muted ms-1">hours</span>
+                </div>
+
+                <p class="text-muted small mb-0 mt-2">
+                  Your total tracked time
+                </p>
+              </div>
+            </article>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <section class="card border-0 shadow-sm" role="status">
+      <div class="card-body p-5 text-center">
+        <h2 class="h4">No eligible projects</h2>
+        <p class="text-muted mb-0">
+          You do not currently own or collaborate on any projects.
+        </p>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

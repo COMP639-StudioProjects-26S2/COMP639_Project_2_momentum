@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} members | Momentum{% endblock %}
+
+{% block content %}
+  <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">{{ project.name }}</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Members</li>
+    </ol>
+  </nav>
+
+  <header class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+    <div>
+      <h1 class="mb-1">Project members</h1>
+      <span class="badge role-{{ current_role }}">{{ current_role|title }}</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-self-start">
+      {% if can_manage_members %}
+        <a class="btn btn-primary" href="{{ url_for('projects.add_project_member', project_id=project.project_id) }}">Add member</a>
+        <a class="btn btn-warning" href="{{ url_for('projects.transfer_project_ownership', project_id=project.project_id) }}">Transfer ownership</a>
+      {% endif %}
+      {% if can_leave_project %}
+        <form class="confirm-action" method="post" action="{{ url_for('project_members.remove_member', project_id=project.project_id, member_id=current_user_id) }}" data-confirm="Leave this project?">
+          <button class="btn btn-outline-danger" type="submit">Leave project</button>
+        </form>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="card shadow-sm mb-5" aria-labelledby="current-members-heading">
+    <div class="card-body">
+      <h2 id="current-members-heading" class="h4">Current members</h2>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Username</th>
+              <th scope="col">Email</th>
+              <th scope="col">Role</th>
+              {% if can_manage_members %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for member in members %}
+              <tr>
+                <td>{{ member.username }}{% if member.user_id == current_user_id %} <span class="text-muted">(you)</span>{% endif %}</td>
+                <td>{{ member.email or '—' }}</td>
+                <td>
+                  {% if member.role|lower == "owner" %}
+                    <span class="badge role-owner">Owner</span>
+                  {% elif member.role|lower == "collaborator" %}
+                    <span class="badge role-collaborator">Collaborator</span>
+                  {% else %}
+                    <span class="badge role-viewer">Viewer</span>
+                  {% endif %}
+                </td>
+                {% if can_manage_members %}
+                  <td class="text-end">
+                    {% if member.role|lower != 'owner' %}
+                      <form class="confirm-action d-inline" method="post" action="{{ url_for('project_members.remove_member', project_id=project.project_id, member_id=member.user_id) }}" data-confirm="Remove {{ member.username }}?">
+                        <button class="btn btn-sm btn-outline-danger" type="submit">Remove member</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/project-members.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ code }} | Momentum{% endblock %}
+
+{% block content %}
+  <section class="app-panel mx-auto text-center">
+    <p class="display-4 mb-2">{{ code }}</p>
+    {% if code == 403 %}<p>You do not have permission to perform this action.</p>{% else %}<p>The requested project resource was not found.</p>{% endif %}
+    <a class="btn btn-primary" href="{{ url_for('home') }}">Return to feature hub</a>
+  </section>
+{% endblock %}

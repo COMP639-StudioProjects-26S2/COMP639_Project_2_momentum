@@ -1,0 +1,53 @@
+{% for entry in entries %}
+  {% if entry.can_quick_update %}
+    <div class="modal fade quick-update-modal" id="quick-update-entry-{{ entry.time_entry_id }}" tabindex="-1" aria-labelledby="quick-update-entry-title-{{ entry.time_entry_id }}" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <form method="post" action="{{ url_for('time_entries.finish', entry_id=entry.time_entry_id) }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <div class="modal-header">
+              <h2 class="modal-title fs-5" id="quick-update-entry-title-{{ entry.time_entry_id }}">Quick update time entry?</h2>
+              <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <dl>
+                <dt>Project</dt><dd>{{ entry.project_name }}</dd>
+                <dt>Start date and time</dt><dd>{{ entry.quick_update_start or entry.start_timestamp }}</dd>
+                <dt>Current end time</dt><dd>{{ entry.quick_update_end or entry.end_timestamp }}</dd>
+              </dl>
+              <div class="mb-3">
+                <label class="form-label" for="finish-end-{{ entry.time_entry_id }}">New end date and time</label>
+                <input class="form-control quick-update-end" id="finish-end-{{ entry.time_entry_id }}" name="end_timestamp" type="datetime-local" step="1" required value="{{ quick_update_now }}">
+                <div class="form-text">Defaults to now in {{ quick_update_timezone }}. Adjust it if needed.</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="finish-activity-{{ entry.time_entry_id }}">Activity</label>
+                <input class="form-control" id="finish-activity-{{ entry.time_entry_id }}" name="activity" maxlength="150" required value="{{ entry.activity }}">
+              </div>
+              <div>
+                <label class="form-label" for="finish-description-{{ entry.time_entry_id }}">Description <span class="text-muted">(optional)</span></label>
+                <textarea class="form-control" id="finish-description-{{ entry.time_entry_id }}" name="description" rows="4">{{ entry.description or '' }}</textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
+              <button class="btn btn-success" type="submit">Confirm quick update</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endfor %}
+<script>
+  document.querySelectorAll('.quick-update-modal').forEach(function (modal) {
+    modal.addEventListener('show.bs.modal', function () {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: {{ quick_update_timezone|tojson }}, year: 'numeric', month: '2-digit',
+        day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+      }).formatToParts(new Date());
+      const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+      modal.querySelector('.quick-update-end').value = `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}`;
+    });
+  });
+</script>

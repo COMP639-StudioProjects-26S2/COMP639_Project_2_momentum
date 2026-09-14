@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}My timeline | Momentum{% endblock %}
+
+{% block content %}
+  <section class="time-page-hero d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-4 mb-4">
+    <div>
+      <p class="time-page-eyebrow mb-2">Personal time</p>
+      <h1 class="mb-2">My timeline</h1>
+      <p class="text-muted mb-0">
+        Your time entries from projects you currently own or collaborate on.
+      </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      {% if projects %}
+        <a
+          class="btn btn-primary"
+          href="{{ url_for('time_entries.create_from_timeline') }}"
+        >
+          Record time
+        </a>
+      {% else %}
+        <button class="btn btn-primary" type="button" disabled>
+          Record time
+        </button>
+      {% endif %}
+
+      <a
+        class="btn btn-outline-primary"
+        href="{{ url_for('projects.project_list') }}"
+      >
+        My projects
+      </a>
+    </div>
+  </section>
+
+  {% if not projects %}
+    <div class="alert alert-info" role="status">
+      You need to own or collaborate on a project before you can record time.
+    </div>
+  {% endif %}
+
+  <section class="app-panel app-panel-wide time-content-panel mb-4">
+    <div class="time-section-heading">
+      <div>
+        <h2 class="h5 mb-1">Filter entries</h2>
+        <p class="text-muted small mb-0">Narrow your timeline by date or project.</p>
+      </div>
+    </div>
+
+    <form class="timeline-filters" method="get" aria-label="Filter timeline">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-3">
+          <label class="form-label mt-0" for="project-id">Project</label>
+          <select class="form-select" id="project-id" name="project_id">
+            <option value="">All my projects</option>
+            {% for project in projects %}
+              <option
+                value="{{ project[0] }}"
+                {% if filters.project_id == project[0] %}selected{% endif %}
+              >
+                {{ project[1] }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+          <label class="form-label mt-0" for="from-date">From date</label>
+          <input
+            class="form-control"
+            id="from-date"
+            name="from_date"
+            type="date"
+            value="{{ filters.from_date }}"
+          >
+        </div>
+
+        <div class="col-12 col-md-3">
+          <label class="form-label mt-0" for="to-date">To date</label>
+          <input
+            class="form-control"
+            id="to-date"
+            name="to_date"
+            type="date"
+            value="{{ filters.to_date }}"
+          >
+        </div>
+
+        <div class="col-12 col-md-3 d-flex gap-2">
+          <button class="btn btn-primary" type="submit">
+            Apply filters
+          </button>
+
+          <a
+            class="btn btn-outline-secondary"
+            href="{{ url_for('time_entries.overall_timeline') }}"
+          >
+            Clear
+          </a>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <section class="app-panel app-panel-wide time-content-panel">
+    <div class="time-section-heading">
+      <h2 class="h5 mb-0">Time entries</h2>
+      {% if entries %}
+        <span class="time-entry-count">{{ entries|length }} entries</span>
+      {% endif %}
+    </div>
+
+    {% if entries %}
+      <div class="table-responsive">
+        <table class="table timeline-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col">Start</th>
+              <th scope="col">End</th>
+              <th scope="col">Duration</th>
+              <th scope="col">Activity</th>
+              <th scope="col">Description</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {% for entry in entries %}
+              <tr>
+                <td>
+                  <a class="timeline-project-link" href="{{ url_for('projects.view_project', project_id=entry.project_id) }}">
+                    {{ entry.project_name }}
+                  </a>
+                </td>
+                <td>{{ entry.start_timestamp }}</td>
+                <td>{{ entry.end_timestamp }}</td>
+                <td>{{ entry.duration_hours }} hours</td>
+                <td>{{ entry.activity }}</td>
+                <td>{{ entry.description or '—' }}</td>
+                <td class="text-end">
+                  <div class="d-flex justify-content-end gap-2">
+                    {% if entry.can_quick_update %}
+                      <button class="btn btn-sm btn-finish-now" type="button" data-bs-toggle="modal" data-bs-target="#quick-update-entry-{{ entry.time_entry_id }}">
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 0 1 1.06-1.06l2.47 2.47 5.97-5.97a.75.75 0 0 1 1.06 0Z"/></svg>
+                        <span>Quick update</span>
+                      </button>
+                    {% endif %}
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('time_entries.edit', entry_id=entry.time_entry_id) }}">Edit</a>
+                    <form method="post" action="{{ url_for('time_entries.delete', entry_id=entry.time_entry_id) }}" onsubmit="return confirm('Delete this time entry? This action cannot be undone.');">
+                      <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="alert alert-info mb-0" role="status">
+        No time entries match these filters. Try another date range or project.
+      </div>
+    {% endif %}
+  </section>
+  {% include 'time_entries/_quick_update.html' %}
+{% endblock %}

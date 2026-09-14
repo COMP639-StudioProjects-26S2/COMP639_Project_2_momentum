@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block title %}Export my timesheet | Momentum{% endblock %}
+
+{% block content %}
+<section class="time-page-hero mb-4">
+  <p class="time-page-eyebrow mb-2">Personal timesheet</p>
+  <h1 class="mb-2">Export my time entries</h1>
+  <p class="text-muted mb-0">
+    Select a start and end timestamp to download your matching
+    time entries as a CSV file.
+  </p>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel">
+  {% if error %}
+    <div class="alert alert-danger" role="alert">
+      {{ error }}
+    </div>
+  {% endif %}
+
+  <form method="post">
+    <div class="row g-3">
+      <div class="col-12 col-md-6">
+        <label class="form-label" for="start_timestamp">
+          Start timestamp
+        </label>
+
+        <input
+          class="form-control"
+          id="start_timestamp"
+          name="start_timestamp"
+          type="datetime-local"
+          value="{{ form_values.start_timestamp }}"
+          required
+        >
+      </div>
+
+      <div class="col-12 col-md-6">
+        <label class="form-label" for="end_timestamp">
+          End timestamp
+        </label>
+
+        <input
+          class="form-control"
+          id="end_timestamp"
+          name="end_timestamp"
+          type="datetime-local"
+          value="{{ form_values.end_timestamp }}"
+          required
+        >
+      </div>
+    </div>
+
+    <div class="export-form-actions mt-4">
+      <div class="export-form-primary-actions">
+        <button
+          class="btn btn-outline-primary"
+          type="submit"
+          name="action"
+          value="preview"
+        >
+          Preview entries
+        </button>
+
+        <button
+          class="btn btn-primary"
+          type="submit"
+          name="action"
+          value="download"
+        >
+          Download CSV
+        </button>
+      </div>
+
+      <a
+        class="btn btn-outline-secondary"
+        href="{{ url_for('time_entries.overall_timeline') }}"
+      >
+        Back to timeline
+      </a>
+    </div>
+  </form>
+</section>
+
+{% if preview_entries is not none %}
+      <section class="app-panel app-panel-wide time-content-panel mt-4" aria-labelledby="preview-heading">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <p class="time-page-eyebrow mb-1">
+                Selected period
+              </p>
+              <h2 class="h4 mb-0" id="preview-heading">
+                Matching time entries
+              </h2>
+            </div>
+            <span class="badge rounded-pill text-bg-primary">
+              {{ preview_entries|length }} entr{% if preview_entries|length == 1 %}y{% else %}ies{% endif %}
+            </span>
+          </div>
+
+          {% if preview_entries %}
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th scope="col">Start</th>
+                    <th scope="col">End</th>
+                    <th scope="col">Project</th>
+                    <th scope="col">Activity</th>
+                    <th scope="col">Description</th>
+                    <th scope="col" class="text-end">Hours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for entry in preview_entries %}
+                    <tr>
+                      <td class="text-nowrap">{{ entry.start_timestamp }}</td>
+                      <td class="text-nowrap">{{ entry.end_timestamp }}</td>
+                      <td>{{ entry.project_name }}</td>
+                      <td>{{ entry.activity }}</td>
+                      <td>{{ entry.description or "—" }}</td>
+                      <td class="text-end fw-semibold">{{ entry.duration }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="alert alert-info mb-0" role="status">
+              No time entries match the selected period. The downloaded CSV
+              will contain the header row only.
+            </div>
+          {% endif %}
+      </section>
+{% endif %}
+{% endblock %}

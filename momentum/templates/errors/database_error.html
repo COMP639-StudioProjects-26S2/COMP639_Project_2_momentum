@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Database unavailable | Momentum{% endblock %}
+
+{% block content %}
+  <section class="app-panel mx-auto">
+    <h1>Database connection required</h1>
+    <p>Check `.env`, then run `sql/database_schema.sql` followed by `sql/database_seed.sql` in the local PostgreSQL test database.</p>
+    <a class="btn btn-primary" href="{{ url_for('home') }}">Return to feature hub</a>
+  </section>
+{% endblock %}

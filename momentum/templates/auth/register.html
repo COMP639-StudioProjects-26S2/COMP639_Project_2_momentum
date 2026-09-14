@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Register | Momentum{% endblock %}
+
+{% block content %}
+  <section class="app-panel mx-auto my-5">
+  <h1 class="h2">Register as a user</h1>
+  <p class="text-muted">Create an account to start tracking your time.</p>
+
+  {% if errors %}
+    <div class="alert alert-danger" role="alert">
+      <ul class="mb-0">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    <label class="form-label" for="username">Username</label>
+    <input class="form-control" id="username" name="username" maxlength="50" required value="{{ form.get('username', '') }}" autocomplete="username">
+
+    <label class="form-label" for="email">Email address</label>
+    <input class="form-control" id="email" name="email" type="email" maxlength="254" required value="{{ form.get('email', '') }}" autocomplete="email">
+
+    <label class="form-label" for="password">Password</label>
+    <input class="form-control" id="password" name="password" type="password" required autocomplete="new-password" aria-describedby="password-help">
+    <div id="password-help" class="form-text">At least 8 characters and at least two character types.</div>
+
+    <label class="form-label" for="confirm_password">Confirm password</label>
+    <input class="form-control" id="confirm_password" name="confirm_password" type="password" required autocomplete="new-password">
+
+    <label class="form-label" for="first_name">First name <span aria-label="optional">(optional)</span></label>
+    <input class="form-control" id="first_name" name="first_name" maxlength="100" value="{{ form.get('first_name', '') }}" autocomplete="given-name">
+
+    <label class="form-label" for="last_name">Last name <span aria-label="optional">(optional)</span></label>
+    <input class="form-control" id="last_name" name="last_name" maxlength="100" value="{{ form.get('last_name', '') }}" autocomplete="family-name">
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <button class="btn btn-primary" type="submit">Register</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('auth.login') }}">Cancel</a>
+    </div>
+  </form>
+  </section>
+{% endblock %}

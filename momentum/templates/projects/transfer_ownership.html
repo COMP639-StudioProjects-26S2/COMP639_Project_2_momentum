@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Transfer {{ project.name }} ownership | Momentum{% endblock %}
+
+{% block content %}
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">{{ project.name }}</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_members', project_id=project.project_id) }}">Members</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Transfer ownership</li>
+    </ol>
+  </nav>
+
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      <section class="card shadow-sm">
+        <div class="card-body p-4">
+          <h1 class="h3">Transfer project ownership</h1>
+          <p class="text-muted">
+            Choose another registered user to become the only Owner of <strong>{{ project.name }}</strong>.
+            After the transfer, you will give up the Owner role and become a Collaborator.
+          </p>
+
+          <div class="alert alert-warning" role="alert">
+            The new Owner will be able to manage project membership and all other Owner-only actions.
+            You will keep access as a Collaborator and may leave the project later.
+          </div>
+
+          {% if candidates %}
+            <form
+              class="confirm-action"
+              method="post"
+              action="{{ url_for('projects.transfer_project_ownership', project_id=project.project_id) }}"
+              data-confirm="Confirm ownership transfer? You will give up the Owner role and become a Collaborator."
+            >
+              <div class="mb-3">
+                <label class="form-label" for="transfer-user-id">New Owner</label>
+                <select class="form-select" id="transfer-user-id" name="user_id" required>
+                  <option value="" selected disabled>Select a registered user</option>
+                  {% for user in candidates %}
+                    <option value="{{ user.user_id }}">
+                      {{ user.username }}{% if user.email %} — {{ user.email }}{% endif %}
+                      {% if user.role %} (currently {{ user.role|title }}){% else %} (not currently a member){% endif %}
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-warning" type="submit">Transfer ownership</button>
+                <a class="btn btn-outline-secondary" href="{{ url_for('projects.project_members', project_id=project.project_id) }}">Cancel</a>
+              </div>
+            </form>
+          {% else %}
+            <div class="alert alert-info mb-0">There is no other registered user available for ownership transfer.</div>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/project-members.js') }}" defer></script>{% endblock %}

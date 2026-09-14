@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}My profile | Momentum{% endblock %}
+
+{% block content %}
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item active" aria-current="page">My profile</li>
+    </ol>
+  </nav>
+
+  <header class="mb-4">
+    <h1 class="mb-1">My profile</h1>
+    <p class="text-muted mb-0">Review your account details and control how you are represented in Momentum.</p>
+  </header>
+
+  {% if errors %}
+    <div class="alert alert-danger" role="alert">
+      <ul class="mb-0">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="row g-4 align-items-start">
+    <aside class="col-12 col-lg-4">
+      <section class="card shadow-sm text-center">
+        <div class="card-body p-4">
+          {% if profile.profile_image_path %}
+            <img class="profile-avatar mb-3" src="{{ url_for('profile.profile_image') }}" alt="Profile image for {{ profile.username }}">
+          {% else %}
+            <div class="profile-avatar-placeholder mx-auto mb-3" aria-label="No profile image">
+              {{ profile.username[:1] }}
+            </div>
+          {% endif %}
+          <h2 class="h4 mb-1">{{ profile.username }}</h2>
+          <p class="text-muted mb-3">{{ profile.email }}</p>
+          <div class="d-grid gap-2">
+            <a class="btn btn-outline-primary" href="{{ url_for('auth.change_password') }}">Change password</a>
+            {% if profile.profile_image_path %}
+              <form method="post" action="{{ url_for('profile.delete_profile_image') }}">
+                <button class="btn btn-outline-danger w-100" type="submit">Delete profile image</button>
+              </form>
+            {% else %}
+              <p class="small text-muted mb-0">No profile image has been added.</p>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <section class="col-12 col-lg-8" aria-labelledby="profile-details-heading">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h2 id="profile-details-heading" class="h4">Profile details</h2>
+          <form method="post" enctype="multipart/form-data" novalidate>
+            <div class="mb-3">
+              <label class="form-label" for="username">Username</label>
+              <input class="form-control" id="username" value="{{ profile.username }}" readonly aria-describedby="username-help">
+              <div id="username-help" class="form-text">Your username cannot be changed from this profile.</div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="email">Email address</label>
+              <input class="form-control" id="email" name="email" type="email" maxlength="254" required value="{{ form.email }}" autocomplete="email">
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="first_name">First name <span class="text-muted">(optional)</span></label>
+                <input class="form-control" id="first_name" name="first_name" maxlength="100" value="{{ form.first_name }}" autocomplete="given-name">
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="last_name">Last name <span class="text-muted">(optional)</span></label>
+                <input class="form-control" id="last_name" name="last_name" maxlength="100" value="{{ form.last_name }}" autocomplete="family-name">
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="description">Description <span class="text-muted">(optional)</span></label>
+              <textarea class="form-control" id="description" name="description" rows="5">{{ form.description }}</textarea>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="timezone">Timezone</label>
+              <select class="form-select" id="timezone" name="timezone" required>
+                {% for timezone in timezone_choices %}<option value="{{ timezone }}" {% if form.timezone == timezone %}selected{% endif %}>{{ timezone.replace('_', ' ') }}</option>{% endfor %}
+              </select>
+              <div class="form-text">Dates and times throughout Momentum are displayed in this timezone.</div>
+            </div>
+
+            <div class="mb-4">
+              <label class="form-label" for="profile_image">
+                {% if profile.profile_image_path %}Replace profile image{% else %}Add profile image{% endif %}
+                <span class="text-muted">(optional)</span>
+              </label>
+              <input class="form-control" id="profile_image" name="profile_image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-image-help">
+              <div id="profile-image-help" class="form-text">JPEG, PNG, or WebP; maximum {{ maximum_image_mb }} MB. A new image replaces the current one.</div>
+            </div>
+
+            <button class="btn btn-primary" type="submit">Update profile</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+{% endblock %}

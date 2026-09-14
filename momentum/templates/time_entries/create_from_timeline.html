@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Record time | Momentum{% endblock %}
+
+{% block content %}
+  <section class="app-panel mx-auto" style="max-width: 850px;">
+    <div class="mb-4">
+      <h1 class="mb-2">Record time</h1>
+      <p class="text-muted mb-0">
+        Select one of the projects you own or collaborate on.
+      </p>
+    </div>
+
+    {% if errors %}
+      <div class="alert alert-danger" role="alert">
+        <p class="fw-bold mb-2">Please correct the following:</p>
+        <ul class="mb-0">
+          {% for error in errors %}
+            <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form method="post">
+      <input type="hidden" name="next" value="{{ return_url }}">
+      <div class="mb-3">
+        <label class="form-label" for="project-id">Project</label>
+        <select
+          class="form-select"
+          id="project-id"
+          name="project_id"
+          required
+        >
+          <option value="">Select a project</option>
+          {% for project in projects %}
+            <option
+              value="{{ project[0] }}"
+              {% if form.project_id|string == project[0]|string %}selected{% endif %}
+            >
+              {{ project[1] }}
+            </option>
+          {% endfor %}
+        </select>
+        <div class="form-text">
+          Viewer-only projects are not available for time recording.
+        </div>
+      </div>
+
+      <div class="row g-3">
+      <div class="col-12 col-md-3">
+          <label class="form-label" for="entry-date">Start date</label>
+          <input
+          class="form-control"
+          id="entry-date"
+          name="entry_date"
+          type="date"
+          value="{{ form.entry_date }}"
+          required
+          >
+      </div>
+
+      <div class="col-12 col-md-3">
+          <label class="form-label" for="start-time">Start time</label>
+          <input
+          class="form-control"
+          id="start-time"
+          name="start_time"
+          type="time"
+          value="{{ form.start_time }}"
+          required
+          >
+      </div>
+
+      <div class="col-12 col-md-3">
+          <label class="form-label" for="end-date">End date</label>
+          <input
+          class="form-control"
+          id="end-date"
+          name="end_date"
+          type="date"
+          value="{{ form.end_date }}"
+          required
+          >
+      </div>
+
+      <div class="col-12 col-md-3">
+          <label class="form-label" for="end-time">End time</label>
+          <input
+          class="form-control"
+          id="end-time"
+          name="end_time"
+          type="time"
+          value="{{ form.end_time }}"
+          required
+          >
+      </div>
+      </div>
+
+      <p class="form-text mt-2">
+      Times use New Zealand local time. The end date and time must be later
+      than the start date and time.
+      </p>
+
+
+
+      <div class="mb-3">
+        <label class="form-label" for="activity">Activity</label>
+        <input
+          class="form-control"
+          id="activity"
+          name="activity"
+          type="text"
+          maxlength="150"
+          value="{{ form.activity }}"
+          required
+        >
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label" for="description">
+          Description <span class="text-muted">(optional)</span>
+        </label>
+        <textarea
+          class="form-control"
+          id="description"
+          name="description"
+          rows="4"
+        >{{ form.description }}</textarea>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-primary" type="submit">
+          Record time
+        </button>
+
+        <a
+          class="btn btn-outline-secondary"
+          href="{{ return_url }}"
+        >
+          Cancel
+        </a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

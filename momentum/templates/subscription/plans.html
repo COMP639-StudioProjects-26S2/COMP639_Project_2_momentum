@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Plans and pricing | Momentum{% endblock %}
+
+{% block content %}
+<style>
+  .plan-card {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+
+  .plan-card:hover,
+  .plan-card:focus-within {
+    transform: translateY(-0.3rem);
+    box-shadow: 0 1rem 2rem rgba(13, 110, 253, 0.14) !important;
+  }
+
+  .comparison-card {
+    overflow: hidden;
+    background: linear-gradient(145deg, #ffffff 0%, #f4f8ff 100%);
+  }
+
+  .comparison-table thead th {
+    border-bottom-width: 0;
+  }
+
+  .comparison-table .free-heading {
+    background: #eef1f5;
+    color: #344054;
+  }
+
+  .comparison-table .premium-heading {
+    background: linear-gradient(135deg, #0d6efd, #174ea6);
+    color: #fff;
+  }
+
+  .comparison-table tbody td:nth-child(3) {
+    background: rgba(13, 110, 253, 0.06);
+  }
+
+  .comparison-table tbody tr:hover > * {
+    background-color: rgba(13, 110, 253, 0.1);
+  }
+
+  .free-limit {
+    display: inline-flex;
+    padding: 0.32rem 0.65rem;
+    border: 1px solid #d0d5dd;
+    border-radius: 999px;
+    background: #f8f9fa;
+    color: #475467;
+    font-weight: 600;
+  }
+
+  .premium-unlimited {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.75rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0d6efd, #174ea6);
+    box-shadow: 0 0.35rem 0.8rem rgba(13, 110, 253, 0.2);
+    color: #fff;
+    font-weight: 700;
+    cursor: help;
+    transition: transform 140ms ease, box-shadow 140ms ease;
+  }
+
+  .premium-unlimited:hover,
+  .premium-unlimited:focus {
+    transform: scale(1.05);
+    box-shadow: 0 0.55rem 1.1rem rgba(13, 110, 253, 0.3);
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plan-card,
+    .premium-unlimited {
+      transition: none;
+    }
+  }
+</style>
+<section class="py-3" aria-labelledby="plans-title">
+  <header class="text-center mx-auto mb-4" style="max-width: 42rem;">
+    <span class="badge rounded-pill text-bg-primary mb-2">Plans and pricing</span>
+    <h1 id="plans-title" class="display-6 fw-bold mb-2">Choose your Momentum plan</h1>
+    <p class="text-muted mb-0">Simple options for every stage of your work.</p>
+  </header>
+
+  {% if not logged_in %}
+    <div class="alert alert-info d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4" role="alert">
+      <span><strong>Want to continue?</strong> Log in or create an account.</span>
+      <span class="d-flex gap-2 flex-shrink-0">
+        <a class="btn btn-primary btn-sm" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in</a>
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('auth.register') }}">Register</a>
+      </span>
+    </div>
+  {% endif %}
+
+  <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 mb-4">
+    <div class="col">
+      <article class="card plan-card h-100 border-0 shadow-sm rounded-4">
+        <div class="card-body d-flex flex-column p-4">
+          <div class="mb-3">
+            <h2 class="h4 mb-1">Free Trial</h2>
+            <span class="text-muted">1 month</span>
+          </div>
+          <p class="display-6 fw-bold mb-1">NZ $0</p>
+          <p class="text-muted mb-4">Full Premium access for one month.</p>
+          {% if logged_in %}
+            <form class="mt-auto" method="post" action="{{ url_for('subscription_plans.select_plan') }}">
+              <input type="hidden" name="plan_code" value="free_trial">
+              <button class="btn btn-outline-primary w-100" type="submit">Choose Free Trial</button>
+            </form>
+          {% else %}
+            <a class="btn btn-outline-primary w-100 mt-auto" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in to choose</a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+
+    {% for plan in plans %}
+      <div class="col">
+        <article class="card plan-card h-100 shadow-sm rounded-4{% if plan.plan_code == 'annual' %} border-primary border-2{% else %} border-0{% endif %}">
+          <div class="card-body d-flex flex-column p-4">
+            <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+              <div>
+                <h2 class="h4 mb-1">{{ plan.plan_code | title }}</h2>
+                <span class="text-muted">{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</span>
+              </div>
+              {% if plan.discount_percent %}
+                <span class="badge text-bg-success">{{ "%.0f" | format(plan.discount_percent) }}% discount</span>
+              {% endif %}
+            </div>
+
+            <p class="display-6 fw-bold mb-1">NZ ${{ "%.2f" | format(plan.price_including_gst) }}</p>
+            <p class="small text-muted mb-4">NZ ${{ "%.2f" | format(plan.price_excluding_gst) }} excluding GST</p>
+
+            {% if logged_in %}
+              <form class="mt-auto" method="post" action="{{ url_for('subscription_plans.select_plan') }}">
+                <input type="hidden" name="plan_code" value="{{ plan.plan_code }}">
+                <button class="btn btn-primary w-100" type="submit">Choose {{ plan.plan_code | title }}</button>
+              </form>
+            {% else %}
+              <a class="btn btn-primary w-100 mt-auto" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in to choose</a>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+    {% endfor %}
+  </div>
+
+  <section class="card comparison-card border-0 shadow-sm rounded-4 mb-3" aria-labelledby="comparison-title">
+    <div class="card-body p-4">
+      <h2 id="comparison-title" class="h4 mb-3">Free vs Premium</h2>
+      <div class="table-responsive">
+        <table class="table comparison-table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th class="free-heading" scope="col">Free</th>
+              <th class="premium-heading" scope="col">Trial and Premium &#10022;</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Active projects</th>
+              <td><span class="free-limit">Up to 5</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Available with a Free Trial or active Premium subscription"><span aria-hidden="true">&#10022;</span> Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Members per project</th>
+              <td><span class="free-limit">Up to 5 others</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Available with a Free Trial or active Premium subscription"><span aria-hidden="true">&#10022;</span> Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Exports</th>
+              <td><span class="free-limit">1 project, up to 31 days</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Export multiple projects across any date range"><span aria-hidden="true">&#10022;</span> Unlimited</span> <span class="small text-muted ms-1">projects and date range</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <p class="small text-muted text-center mb-0">
+    New Zealand billing addresses include 15% GST. Other countries use the GST-exclusive price.
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
+    new bootstrap.Tooltip(element);
+  });
+</script>
+{% endblock %}

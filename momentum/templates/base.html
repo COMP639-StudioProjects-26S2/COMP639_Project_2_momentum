@@ -102,6 +102,14 @@
                   >Calendar</a>
                 </li>
 
+                <li class="nav-item">
+                  <a
+                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_purchase.') %} active{% endif %}"
+                    href="{{ url_for('subscription_purchase.purchase') }}"
+                    {% if current_endpoint.startswith('subscription_purchase.') %}aria-current="page"{% endif %}
+                  ><span class="premium-nav-spark" aria-hidden="true">&#10022;</span>Premium</a>
+                </li>
+
                 <li class="nav-item dropdown account-menu ms-lg-2">
                   <button
                     class="nav-link dropdown-toggle account-trigger"

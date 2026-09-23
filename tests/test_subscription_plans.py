@@ -136,6 +136,41 @@ class SubscriptionPlansTests(unittest.TestCase):
             )
         self.assertEqual(unavailable.headers["Location"], "/subscription/plans")
 
+    def test_premium_navigation_opens_the_plans_page(self):
+        self.sign_in()
+        connection, _ = self.connection_with_plans()
+        with patch(
+            "momentum.routes.subscription_plans.get_db",
+            return_value=connection,
+        ):
+            response = self.client.get("/subscription/plans")
+
+        self.assertIn(b'href="/subscription/plans"', response.data)
+        self.assertIn(b">Premium</a>", response.data)
+
+    def test_selected_plan_is_preselected_on_purchase_page(self):
+        self.sign_in()
+        plans_connection, _ = self.connection_with_plans()
+        purchase_connection = MagicMock()
+        purchase_cursor = purchase_connection.cursor.return_value.__enter__.return_value
+        purchase_cursor.fetchall.return_value = PLAN_ROWS
+
+        with patch(
+            "momentum.routes.subscription_plans.get_db",
+            return_value=plans_connection,
+        ), patch(
+            "momentum.routes.subscription_purchase.get_db",
+            return_value=purchase_connection,
+        ):
+            response = self.client.post(
+                "/subscription/plans/select",
+                data={"plan_code": "quarterly"},
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'value="quarterly" checked', response.data)
+
     def test_query_only_returns_available_paid_plans_in_period_order(self):
         cursor = MagicMock()
         cursor.fetchall.return_value = PLAN_ROWS

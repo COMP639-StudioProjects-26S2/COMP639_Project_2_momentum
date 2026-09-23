@@ -73,8 +73,8 @@ def validate_checkout(form, today=None):
         errors.append("Select a Monthly, Quarterly, or Annual plan.")
 
     card_number = re.sub(r"[ -]", "", form.get("card_number", ""))
-    if not re.fullmatch(r"\d{16}", card_number):
-        errors.append("Enter a fictional 16-digit card number.")
+    if not re.fullmatch(r"\d{12,19}", card_number):
+        errors.append("Enter a fictional card number containing 12 to 19 digits.")
 
     expiry = form.get("expiry_date", "").strip()
     expiry_match = EXPIRY_PATTERN.fullmatch(expiry)

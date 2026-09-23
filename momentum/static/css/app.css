@@ -1393,7 +1393,6 @@ body {
 
 .plan-option:hover,
 .plan-option:focus-within,
-.plan-option.selected,
 .plan-option:has(input:checked) { border-color: var(--momentum-blue); background: #f4f9ff; }
 .plan-option .form-check-input { position: absolute; top: 0.85rem; right: 0.85rem; width: 1.1rem; height: 1.1rem; margin: 0; }
 .plan-name { padding-right: 1.5rem; color: var(--momentum-navy); font-size: 1.15rem; font-weight: 750; }

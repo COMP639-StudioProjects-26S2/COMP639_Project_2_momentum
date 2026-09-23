@@ -56,7 +56,7 @@ class SubscriptionPurchaseTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 400)
         self.assertIn(b"Select a Monthly, Quarterly, or Annual plan", response.data)
-        self.assertIn(b"fictional 16-digit card number", response.data)
+        self.assertIn(b"fictional card number containing 12 to 19 digits", response.data)
         self.assertIn(b"expiry date as MM/YYYY", response.data)
         self.assertIn(b"fictional 3- or 4-digit CVV", response.data)
         self.assertIn(b"Enter a billing address", response.data)
@@ -74,7 +74,18 @@ class SubscriptionPurchaseTests(unittest.TestCase):
             self.valid_form | {"card_number": "0000000000000000"},
             today=date(2026, 9, 23),
         )
-        self.assertNotIn("Enter a fictional 16-digit card number.", errors)
+        self.assertNotIn(
+            "Enter a fictional card number containing 12 to 19 digits.", errors
+        )
+
+    def test_nineteen_digit_fictional_card_number_is_accepted(self):
+        _, errors = validate_checkout(
+            self.valid_form | {"card_number": "1234567890123456789"},
+            today=date(2026, 9, 23),
+        )
+        self.assertNotIn(
+            "Enter a fictional card number containing 12 to 19 digits.", errors
+        )
 
     def test_sensitive_fields_are_never_redisplayed_after_error(self):
         connection = MagicMock()

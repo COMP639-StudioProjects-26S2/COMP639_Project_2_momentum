@@ -23,7 +23,7 @@
       <div class="row g-3">
         {% for plan in plans %}
           <div class="col-md-4">
-            <label class="plan-option{% if form.plan_code == plan.plan_code %} selected{% endif %}">
+            <label class="plan-option">
               <input class="form-check-input" type="radio" name="plan_code" value="{{ plan.plan_code }}" {% if form.plan_code == plan.plan_code %}checked{% endif %} required>
               <span class="plan-name">{{ plan.plan_code | title }}</span>
               <span>{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</span>
@@ -42,8 +42,8 @@
       <div class="row g-3">
         <div class="col-12">
           <label class="form-label" for="card_number">Fictional card number</label>
-          <input class="form-control" id="card_number" name="card_number" inputmode="numeric" placeholder="0000-0000-0000-0000" maxlength="19" aria-describedby="card-number-help" required autocomplete="off">
-          <div class="form-text" id="card-number-help">Enter 16 fictional digits. Dashes are added automatically.</div>
+          <input class="form-control" id="card_number" name="card_number" inputmode="numeric" placeholder="0000-0000-0000-0000" maxlength="23" aria-describedby="card-number-help" required autocomplete="off">
+          <div class="form-text" id="card-number-help">Enter 12 to 19 fictional digits. Dashes are added automatically.</div>
         </div>
         <div class="col-sm-6">
           <label class="form-label" for="expiry_date">Expiry date</label>

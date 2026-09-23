@@ -5,7 +5,7 @@ const expiryDateInput = document.querySelector("#expiry_date");
 
 if (cardNumberInput) {
   cardNumberInput.addEventListener("input", () => {
-    const digits = cardNumberInput.value.replace(/\D/g, "").slice(0, 16);
+    const digits = cardNumberInput.value.replace(/\D/g, "").slice(0, 19);
     cardNumberInput.value = digits.match(/.{1,4}/g)?.join("-") ?? "";
   });
 }

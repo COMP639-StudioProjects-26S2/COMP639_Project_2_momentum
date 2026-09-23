@@ -43,3 +43,19 @@ each have an owner, collaborator, and viewer.
 database, prefer the comprehensive `database_schema.sql`; it includes the same
 users table plus the shared project and time-entry tables. Coordinate changes to
 the comprehensive schema with the database owner before merging them.
+
+## Subscription-expiry task (CMP2-7)
+
+After applying `sql/003_premium_feature.sql`, schedule the following command at
+least once per day on PythonAnywhere (or run it manually after a deployment):
+
+```text
+python3 -m momentum.subscription_expiry
+```
+
+The task calls `expire_subscriptions()` inside one database transaction. It is
+safe to run more than once: it changes only active trial or Premium records
+whose end timestamp has passed, preserves projects and payment history, and
+returns the account to Free. Premium-only database checks use
+`subscription_tier_at()` as well, so expiry is enforced even before the next
+scheduled pass runs.

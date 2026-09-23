@@ -1957,3 +1957,77 @@ input {
 .project-entry-actions .btn {
   min-height: 2rem;
 }
+
+/* Premium free trial */
+.trial-page {
+  width: 100%;
+  padding: 1rem 0;
+}
+
+.trial-panel {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--momentum-border);
+  border-radius: 1.25rem;
+  background: var(--momentum-surface);
+  box-shadow: 0 16px 38px rgba(18, 53, 91, 0.1);
+}
+
+.trial-panel-success {
+  border: 2px solid #198754;
+}
+
+.trial-panel-body {
+  width: 100%;
+  padding: clamp(1.5rem, 4vw, 3rem);
+}
+
+.trial-highlights,
+.trial-dates {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.trial-highlights {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.trial-highlight,
+.trial-date-card {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 7rem;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.25rem;
+  border: 1px solid #cddceb;
+  border-radius: 0.9rem;
+  background: #f5f9fd;
+}
+
+.trial-highlight strong,
+.trial-date-card strong {
+  color: var(--momentum-navy);
+  font-size: 1.2rem;
+}
+
+.trial-highlight span,
+.trial-date-card span {
+  margin-bottom: 0.2rem;
+  color: var(--momentum-muted);
+}
+
+@media (max-width: 767.98px) {
+  .trial-highlights,
+  .trial-dates {
+    grid-template-columns: 1fr;
+  }
+
+  .trial-highlight,
+  .trial-date-card {
+    min-height: auto;
+  }
+}

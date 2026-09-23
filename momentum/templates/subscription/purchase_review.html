@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Review Premium purchase | Momentum{% endblock %}
+{% block content %}
+<section class="checkout-shell checkout-review" aria-labelledby="review-title">
+  <span class="eyebrow">Final review</span>
+  <h1 id="review-title">Confirm your simulated purchase</h1>
+  <p class="lead">No real payment will be taken. Confirming activates Premium immediately.</p>
+
+  <dl class="price-review">
+    <div><dt>Plan</dt><dd>{{ plan.plan_code | title }}</dd></div>
+    <div><dt>Subscription period</dt><dd>{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</dd></div>
+    <div><dt>Billing country</dt><dd>{{ country_name }}</dd></div>
+    <div><dt>Price excluding GST</dt><dd>NZ ${{ "%.2f" | format(pricing.price_excluding_gst) }}</dd></div>
+    <div><dt>GST</dt><dd>NZ ${{ "%.2f" | format(pricing.gst_amount) }}</dd></div>
+    <div class="price-review-total"><dt>Final total</dt><dd>NZ ${{ "%.2f" | format(pricing.total) }}</dd></div>
+  </dl>
+
+  <p class="text-muted">Your fictional card number, expiry date, CVV, and billing address have already been discarded and will not be stored.</p>
+  <div class="checkout-actions">
+    <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('subscription_purchase.purchase') }}">Back</a>
+    <form method="post" action="{{ url_for('subscription_purchase.confirm_purchase') }}">
+      <input type="hidden" name="confirmation_token" value="{{ confirmation_token }}">
+      <button class="btn btn-primary btn-lg" type="submit">Confirm simulated payment</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

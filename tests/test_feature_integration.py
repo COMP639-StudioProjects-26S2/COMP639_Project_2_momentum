@@ -13,6 +13,8 @@ class FeatureIntegrationTests(unittest.TestCase):
         self.assertIn("/projects/<int:project_id>", rules)
         self.assertIn("/projects/<int:project_id>/time-entries", rules)
         self.assertIn("/projects/<int:project_id>/members", rules)
+        self.assertIn("/subscription/purchase", rules)
+        self.assertIn("/subscription/purchase/confirm", rules)
         self.assertNotIn("/scrum-49", rules)
         self.assertNotIn("/scrum-63", rules)
 

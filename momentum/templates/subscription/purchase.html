@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Purchase Premium | Momentum{% endblock %}
+{% block content %}
+<section class="checkout-shell" aria-labelledby="checkout-title">
+  <div class="checkout-heading">
+    <span class="eyebrow">Premium subscription</span>
+    <h1 id="checkout-title">Choose a plan and simulate payment</h1>
+    <p class="lead text-muted mb-0">This is a demonstration checkout. No real payment will be taken. Use fictional card details only.</p>
+  </div>
+
+  {% if errors %}
+    <div class="alert alert-danger" role="alert" aria-labelledby="checkout-errors-title">
+      <h2 class="h6" id="checkout-errors-title">Check the payment form</h2>
+      <ul class="mb-0">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate autocomplete="off">
+    <fieldset class="mb-4">
+      <legend class="h4">1. Select a Premium plan</legend>
+      <div class="row g-3">
+        {% for plan in plans %}
+          <div class="col-md-4">
+            <label class="plan-option{% if form.plan_code == plan.plan_code %} selected{% endif %}">
+              <input class="form-check-input" type="radio" name="plan_code" value="{{ plan.plan_code }}" {% if form.plan_code == plan.plan_code %}checked{% endif %} required>
+              <span class="plan-name">{{ plan.plan_code | title }}</span>
+              <span>{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</span>
+              <strong>NZ ${{ "%.2f" | format(plan.price_including_gst) }} inc. GST</strong>
+              <small>NZ ${{ "%.2f" | format(plan.price_excluding_gst) }} outside New Zealand</small>
+              {% if plan.discount_percent %}<span class="badge text-bg-success">{{ "%.0f" | format(plan.discount_percent) }}% discount</span>{% endif %}
+            </label>
+          </div>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="h4">2. Enter fictional payment details</legend>
+      <p class="text-muted">Card number, expiry date, and CVV are validated for this simulation and then discarded. They are never stored.</p>
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label" for="card_number">Fictional card number</label>
+          <input class="form-control" id="card_number" name="card_number" inputmode="numeric" placeholder="0000-0000-0000-0000" maxlength="19" aria-describedby="card-number-help" required autocomplete="off">
+          <div class="form-text" id="card-number-help">Enter 16 fictional digits. Dashes are added automatically.</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="expiry_date">Expiry date</label>
+          <input class="form-control" id="expiry_date" name="expiry_date" inputmode="numeric" placeholder="MM/YYYY" maxlength="7" aria-describedby="expiry-date-help" required autocomplete="off">
+          <div class="form-text" id="expiry-date-help">Use month and four-digit year, for example 01/2027.</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="cvv">CVV</label>
+          <input class="form-control" id="cvv" name="cvv" inputmode="numeric" type="password" maxlength="4" required autocomplete="off">
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="billing_address">Billing address</label>
+          <textarea class="form-control" id="billing_address" name="billing_address" rows="3" maxlength="500" required>{{ form.billing_address or '' }}</textarea>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label" for="billing_country">Billing country</label>
+          <select class="form-select" id="billing_country" name="billing_country" required>
+            {% for code, name in countries %}
+              <option value="{{ code }}" {% if form.billing_country == code %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">New Zealand billing addresses include 15% GST. Other countries are charged the GST-exclusive price.</div>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="checkout-actions">
+      <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('projects.project_list') }}">Cancel</a>
+      <button class="btn btn-primary btn-lg" type="submit">Review purchase</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/subscription-purchase.js') }}"></script>
+{% endblock %}

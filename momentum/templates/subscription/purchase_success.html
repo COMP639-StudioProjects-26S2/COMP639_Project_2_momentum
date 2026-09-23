@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Premium activated | Momentum{% endblock %}
+{% block content %}
+<section class="checkout-shell checkout-success text-center" aria-labelledby="success-title">
+  <div class="success-mark" aria-hidden="true">&#10003;</div>
+  <span class="eyebrow">Payment complete</span>
+  <h1 id="success-title">Premium is active</h1>
+  <p class="lead">Your {{ payment.plan_code | title }} subscription has started.</p>
+  <dl class="price-review text-start">
+    <div><dt>Transaction reference</dt><dd class="text-break">{{ payment.transaction_reference }}</dd></div>
+    <div><dt>Plan</dt><dd>{{ payment.plan_code | title }}</dd></div>
+    <div><dt>Period</dt><dd>{{ payment.period_months }} month{% if payment.period_months != 1 %}s{% endif %}</dd></div>
+    <div><dt>Total paid</dt><dd>NZ ${{ "%.2f" | format(payment.total_paid) }}</dd></div>
+    <div><dt>Premium begins</dt><dd>{{ payment.period_started_at.strftime('%d %b %Y') }}</dd></div>
+    <div><dt>Premium ends</dt><dd>{{ payment.period_ends_at.strftime('%d %b %Y') }}</dd></div>
+  </dl>
+  <a class="btn btn-primary" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+</section>
+{% endblock %}

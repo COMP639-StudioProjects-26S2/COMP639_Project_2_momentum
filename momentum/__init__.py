@@ -32,6 +32,7 @@ def create_app(test_config=None):
     from .routes.project_members import bp as project_members_bp
     from .routes.project_time_entries import bp as project_time_entries_bp
     from .routes.reports import bp as reports_bp
+    from .routes.subscription_purchase import bp as subscription_purchase_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(profile_bp)
@@ -39,6 +40,7 @@ def create_app(test_config=None):
     app.register_blueprint(project_members_bp)
     app.register_blueprint(project_time_entries_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(subscription_purchase_bp)
     app.register_blueprint(timesheet_export_bp)
     app.register_blueprint(subscription_plans_bp)
 

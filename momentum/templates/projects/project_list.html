@@ -43,7 +43,10 @@
                     </div>
                   {% endif %}
                   <div class="card-body d-flex flex-column">
-                    <h3 class="card-title h5">{{ project.name }}</h3>
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                      <h3 class="card-title h5">{{ project.name }}</h3>
+                      {% if project.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
+                    </div>
                     <p class="card-text">
                       Your role:
                       {% if project.role|lower == "owner" %}
@@ -62,7 +65,7 @@
                     <a class="btn btn-outline-primary" href="{{ project.members_url }}">
                       View members
                     </a>
-                    {% if project.role|lower == "owner" %}
+                    {% if project.role|lower == "owner" and not project.is_archived %}
                       <a class="btn btn-outline-primary mt-2" href="{{ project.add_member_url }}">
                         Add collaborator or viewer
                       </a>

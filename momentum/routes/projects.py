@@ -52,6 +52,8 @@ def project_from_row(row):
         "role": str(row[2]).lower(),
         # Earlier story tests use the original three-column row shape.
         "cover_image_path": row[3] if len(row) > 3 else None,
+        "archived_at": row[4] if len(row) > 4 else None,
+        "is_archived": bool(row[4]) if len(row) > 4 else False,
         # SCRUM-42 owns the link, while the destination view is supplied by
         # the project details/time-tracker feature.
         "details_url": f"/projects/{row[0]}",
@@ -71,7 +73,7 @@ def project_list():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name, pm.role, p.cover_image_path
+            SELECT p.project_id, p.name, pm.role, p.cover_image_path, p.archived_at
             FROM projects AS p
             INNER JOIN project_members AS pm
                 ON pm.project_id = p.project_id
@@ -122,7 +124,8 @@ def accessible_project(cursor, project_id):
             pm.role,
             p.description,
             p.cover_image_path,
-            p.created_at
+            p.created_at,
+            p.archived_at
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE p.project_id = %s AND pm.user_id = %s
@@ -139,6 +142,8 @@ def accessible_project(cursor, project_id):
         "description": row[3] if len(row) > 3 else None,
         "cover_image_path": row[4] if len(row) > 4 else None,
         "created_at": row[5] if len(row) > 5 else None,
+        "archived_at": row[6] if len(row) > 6 else None,
+        "is_archived": bool(row[6]) if len(row) > 6 else False,
     }
 
 
@@ -219,8 +224,11 @@ def render_project_overview(
 
     quick_update_now = datetime.now(user_time_zone())
     latest = None
-    if project["current_user_role"].lower() in ("owner", "collaborator") and any(
-        entry["user_id"] == session["user_id"] for entry in entries
+    if (not project.get("is_archived")
+        and project["current_user_role"].lower() in ("owner", "collaborator")
+        and any(
+            entry["user_id"] == session["user_id"] for entry in entries
+        )
     ):
         latest = most_recent_eligible_entry(connection, session["user_id"], quick_update_now)
     for entry in entries:
@@ -528,7 +536,7 @@ def owner_project(cursor, project_id):
     """Return project details only when the current user is its Owner."""
     cursor.execute(
         """
-        SELECT p.project_id, p.name, p.description, p.cover_image_path
+        SELECT p.project_id, p.name, p.description, p.cover_image_path, p.archived_at
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE p.project_id = %s
@@ -551,6 +559,8 @@ def owner_project(cursor, project_id):
         "cover_image_path": (
             row[3] if len(row) > 3 else row[2] if len(row) > 2 else None
         ),
+        "archived_at": row[4] if len(row) > 4 else None,
+        "is_archived": bool(row[4]) if len(row) > 4 else False,
     }
 
 
@@ -1242,14 +1252,83 @@ def create():
 
         # Save both inserts together as one database transaction.
         connection.commit()
-    except Exception:
+    except Exception as exc:
         connection.rollback()
+        if "Free accounts may own at most five active projects" in str(exc):
+            return (
+                render_template(
+                    "projects/create.html",
+                    form=form,
+                    errors=[
+                        "You have reached the Free plan limit of five active projects. "
+                        "Archive or delete a project before creating another one, or use a Trial/Premium plan."
+                    ],
+                ),
+                409,
+            )
         raise
 
     flash("Project created successfully.", "success")
 
     # The shared project-list story will provide this page.
     return redirect("/projects")
+
+
+@bp.post("/<int:project_id>/archive")
+@login_required
+def archive_project(project_id):
+    """CMP2-9: Allow only the owner to archive an active project."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        project = owner_project(cursor, project_id)
+        if project is None:
+            abort(403)
+        if project.get("is_archived"):
+            flash("This project is already archived.", "info")
+            return redirect(url_for("projects.view_project", project_id=project_id))
+        cursor.execute(
+            """UPDATE projects
+               SET archived_at = CURRENT_TIMESTAMP, archived_by_user_id = %s
+               WHERE project_id = %s AND archived_at IS NULL""",
+            (session["user_id"], project_id),
+        )
+    connection.commit()
+    flash("Project archived. Its history and members have been kept.", "success")
+    return redirect(url_for("projects.view_project", project_id=project_id))
+
+
+@bp.post("/<int:project_id>/restore")
+@login_required
+def restore_project(project_id):
+    """CMP2-9/10: Restore an archived project when the owner limit allows it."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        project = owner_project(cursor, project_id)
+        if project is None:
+            abort(403)
+        if not project.get("is_archived"):
+            flash("This project is already active.", "info")
+            return redirect(url_for("projects.view_project", project_id=project_id))
+        try:
+            cursor.execute(
+                """UPDATE projects
+                   SET archived_at = NULL, archived_by_user_id = NULL
+                   WHERE project_id = %s AND archived_at IS NOT NULL""",
+                (project_id,),
+            )
+            connection.commit()
+        except Exception as exc:
+            connection.rollback()
+            if "Archive another project before restoring this one" in str(exc):
+                flash(
+                    "This project cannot be restored because your Free plan already has five active projects. "
+                    "Archive or delete another active project first, or use a Trial/Premium plan.",
+                    "danger",
+                )
+                return redirect(url_for("projects.view_project", project_id=project_id))
+            raise
+    flash("Project restored successfully.", "success")
+    return redirect(url_for("projects.view_project", project_id=project_id))
 
 
 @bp.route("/<int:project_id>/edit", methods=("GET", "POST"))

@@ -14,6 +14,9 @@
     <div><dt>Premium begins</dt><dd>{{ payment.period_started_at.strftime('%d %b %Y') }}</dd></div>
     <div><dt>Premium ends</dt><dd>{{ payment.period_ends_at.strftime('%d %b %Y') }}</dd></div>
   </dl>
-  <a class="btn btn-primary" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+  <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
+    <a class="btn btn-primary" href="{{ url_for('subscription_payments.payment_receipt', payment_id=payment.payment_id) }}">View receipt</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+  </div>
 </section>
 {% endblock %}

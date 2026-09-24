@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ payment.transaction_reference }} | Momentum{% endblock %}
+{% block content %}
+<div class="receipt-actions d-flex justify-content-between align-items-center gap-3 mb-3">
+  <a class="btn btn-outline-secondary" href="{{ url_for('subscription_payments.payment_history') }}">&larr; Payment history</a>
+  <button class="btn btn-primary" type="button" onclick="window.print()">Print receipt</button>
+</div>
+
+<article class="app-panel receipt-panel" aria-labelledby="receipt-title">
+  <header class="receipt-header">
+    <div>
+      <span class="eyebrow">Momentum Premium</span>
+      <h1 id="receipt-title" class="mb-1">Payment receipt</h1>
+      <p class="text-muted mb-0">Completed {{ payment.completed_at.strftime('%d %b %Y at %H:%M') }}</p>
+    </div>
+    <span class="badge text-bg-success">Paid</span>
+  </header>
+
+  <dl class="receipt-summary">
+    <div><dt>Transaction reference</dt><dd class="text-break">{{ payment.transaction_reference }}</dd></div>
+    <div><dt>Plan</dt><dd>{{ payment.plan_code | title }} &middot; {{ payment.period_months }} month{% if payment.period_months != 1 %}s{% endif %}</dd></div>
+    <div><dt>Billing country</dt><dd>{{ payment.billing_country_name }}</dd></div>
+    <div><dt>Currency</dt><dd>{{ payment.currency }}</dd></div>
+    <div><dt>Premium period</dt><dd>{{ payment.period_started_at.strftime('%d %b %Y') }} &ndash; {{ payment.period_ends_at.strftime('%d %b %Y') }}</dd></div>
+  </dl>
+
+  <div class="table-responsive">
+    <table class="table receipt-totals mb-0">
+      <tbody>
+        <tr><th scope="row">Price excluding GST</th><td>NZ ${{ "%.2f" | format(payment.price_excluding_gst) }}</td></tr>
+        <tr><th scope="row">GST ({{ "%.0f" | format(payment.gst_rate * 100) }}%)</th><td>NZ ${{ "%.2f" | format(payment.gst_amount) }}</td></tr>
+        <tr class="receipt-total"><th scope="row">Total paid</th><td>NZ ${{ "%.2f" | format(payment.total_paid) }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-muted mt-4 mb-0">This receipt records a simulated payment. Momentum does not store card details.</p>
+</article>
+{% endblock %}

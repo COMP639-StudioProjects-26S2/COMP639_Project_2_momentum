@@ -331,6 +331,7 @@ def purchase_success(payment_id):
     if row is None:
         return render_template("errors/http_error.html", code=404), 404
     payment = {
+        "payment_id": payment_id,
         "transaction_reference": row[0],
         "plan_code": row[1],
         "period_months": row[2],

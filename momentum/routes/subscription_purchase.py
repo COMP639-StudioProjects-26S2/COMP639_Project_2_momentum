@@ -177,7 +177,12 @@ def load_checkout_page(values=None, errors=(), status_code=200):
 def purchase():
     """Collect and validate fictional payment details, then show a review."""
     if request.method == "GET":
-        return load_checkout_page()
+        selected_plan = request.args.get("plan_code", "monthly").strip().lower()
+        if selected_plan not in PLAN_CODES:
+            selected_plan = "monthly"
+        return load_checkout_page(
+            {"plan_code": selected_plan, "billing_country": "NZ"}
+        )
 
     values, errors = validate_checkout(request.form)
     if errors:
@@ -326,6 +331,7 @@ def purchase_success(payment_id):
     if row is None:
         return render_template("errors/http_error.html", code=404), 404
     payment = {
+        "payment_id": payment_id,
         "transaction_reference": row[0],
         "plan_code": row[1],
         "period_months": row[2],

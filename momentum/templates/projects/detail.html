@@ -25,7 +25,7 @@
       </div>
     {% endif %}
 
-    {% if project_role|lower == 'owner' %}
+    {% if project_role|lower == 'owner' and not project.is_archived %}
       <button
         class="btn btn-light btn-sm project-cover-control"
         type="button"
@@ -40,10 +40,11 @@
       <h1 class="mb-1">{{ project.name }}</h1>
       {% if project.description %}<p class="text-muted mb-2">{{ project.description }}</p>{% endif %}
       <span class="badge role-{{ project_role|lower }}">{{ project_role|title }}</span>
+      {% if project.is_archived %}<span class="badge text-bg-secondary ms-1">Archived</span>{% endif %}
     </div>
 
     <div class="project-primary-actions">
-      {% if project_role|lower in ['owner', 'collaborator'] %}
+      {% if project_role|lower in ['owner', 'collaborator'] and not project.is_archived %}
         <a class="btn btn-primary" href="{{ url_for('time_entries.create', project_id=project.project_id) }}">Track time</a>
       {% endif %}
 
@@ -56,7 +57,7 @@
         >More actions</button>
         <ul class="dropdown-menu dropdown-menu-end project-action-menu">
           {% if project_role|lower == 'owner' %}
-            <li><a class="dropdown-item" href="{{ url_for('projects.edit_project', project_id=project.project_id) }}">Edit project</a></li>
+            {% if not project.is_archived %}<li><a class="dropdown-item" href="{{ url_for('projects.edit_project', project_id=project.project_id) }}">Edit project</a></li>{% endif %}
             <li><a class="dropdown-item" href="{{ url_for('projects.project_members', project_id=project.project_id) }}">Manage members</a></li>
           {% else %}
             <li><a class="dropdown-item" href="{{ url_for('projects.project_members', project_id=project.project_id) }}">View members</a></li>
@@ -64,6 +65,17 @@
           <li><a class="dropdown-item" href="{{ url_for('projects.export_project_entries', project_id=project.project_id) }}">Export CSV</a></li>
           {% if project_role|lower == 'owner' %}
             <li><hr class="dropdown-divider"></li>
+            <li class="px-3 py-1">
+              {% if project.is_archived %}
+                <form method="post" action="{{ url_for('projects.restore_project', project_id=project.project_id) }}">
+                  <button class="dropdown-item px-0 text-success" type="submit">Restore project</button>
+                </form>
+              {% else %}
+                <form method="post" action="{{ url_for('projects.archive_project', project_id=project.project_id) }}" onsubmit="return confirm('Archive this project? Existing data will be kept, but no new time entries can be added until it is restored.');">
+                  <button class="dropdown-item px-0" type="submit">Archive project</button>
+                </form>
+              {% endif %}
+            </li>
             <li>
               <a class="dropdown-item text-danger" href="{{ url_for('projects.delete_project', project_id=project.project_id) }}">Delete Project</a>
             </li>
@@ -72,6 +84,12 @@
       </div>
     </div>
   </div>
+
+  {% if project.is_archived %}
+    <div class="alert alert-secondary" role="status">
+      This project is archived. Existing members, time entries and exports remain available, but new time entries cannot be added until the owner restores it.
+    </div>
+  {% endif %}
 
   {% if cover_image_errors %}
     <div class="alert alert-danger" role="alert">
@@ -175,7 +193,7 @@
                   <td>{{ entry.activity }}</td>
                   <td>{{ entry.description or '—' }}</td>
                   <td class="project-entry-actions-cell">
-                    {% if entry.user_id == session.user_id and project_role|lower in ['owner', 'collaborator'] %}
+                    {% if not project.is_archived and entry.user_id == session.user_id and project_role|lower in ['owner', 'collaborator'] %}
                       <div class="project-entry-actions" role="group" aria-label="Actions for {{ entry.activity }}">
                         {% if entry.can_quick_update %}
                           <button class="btn btn-sm btn-finish-now" type="button" data-bs-toggle="modal" data-bs-target="#quick-update-entry-{{ entry.time_entry_id }}">Quick update</button>

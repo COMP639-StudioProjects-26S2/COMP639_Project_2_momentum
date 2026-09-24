@@ -49,6 +49,7 @@ def accessible_project(project_id, user_id):
             WHERE projects.project_id = %s
               AND project_members.user_id = %s
               AND project_members.role IN ('owner', 'collaborator')
+              AND projects.archived_at IS NULL
             """,
             (project_id, user_id),
         )

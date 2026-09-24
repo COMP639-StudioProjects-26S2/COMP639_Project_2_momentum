@@ -1958,7 +1958,108 @@ input {
   min-height: 2rem;
 }
 
-/* Premium free trial */
+/* Payment history and receipts */
+.payment-history-table th,
+.payment-history-table td {
+  padding: 1rem;
+}
+
+.payment-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: #e8f3ff;
+  color: var(--momentum-blue-dark);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.receipt-panel {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.receipt-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--momentum-border);
+}
+
+.receipt-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 2rem;
+  padding: 1.5rem 0;
+  margin: 0;
+}
+
+.receipt-summary dt {
+  margin-bottom: 0.2rem;
+  color: var(--momentum-muted);
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.receipt-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.receipt-totals th,
+.receipt-totals td {
+  padding-block: 0.7rem;
+}
+
+.receipt-totals td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt-total {
+  border-top: 2px solid var(--momentum-navy);
+  color: var(--momentum-navy);
+  font-size: 1.1rem;
+}
+
+@media (max-width: 575.98px) {
+  .receipt-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  .receipt-actions {
+    display: none !important;
+  }
+
+  body,
+  .site-page,
+  main.container {
+    background: #fff !important;
+  }
+
+  main.container {
+    max-width: none;
+    padding: 0 !important;
+  }
+
+  .receipt-panel {
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
 .trial-page {
   width: 100%;
   padding: 1rem 0;

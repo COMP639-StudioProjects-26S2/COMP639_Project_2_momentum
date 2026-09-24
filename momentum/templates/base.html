@@ -104,9 +104,9 @@
 
                 <li class="nav-item">
                   <a
-                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_purchase.') %} active{% endif %}"
+                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %} active{% endif %}"
                     href="{{ url_for('subscription_purchase.purchase') }}"
-                    {% if current_endpoint.startswith('subscription_purchase.') %}aria-current="page"{% endif %}
+                    {% if current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %}aria-current="page"{% endif %}
                   ><span class="premium-nav-spark" aria-hidden="true">&#10022;</span>Premium</a>
                 </li>
 
@@ -132,6 +132,7 @@
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_payments.') %} active{% endif %}" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single" href="{{ url_for('auth.logout') }}">Log out</a></li>
                   </ul>

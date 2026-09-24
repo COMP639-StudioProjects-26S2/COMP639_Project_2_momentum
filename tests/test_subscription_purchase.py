@@ -41,6 +41,20 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.headers["Location"])
 
+    def test_get_preselects_plan_from_query_string(self):
+        with patch(
+            "momentum.routes.subscription_purchase.load_checkout_page",
+            return_value=("checkout", 200),
+        ) as load_checkout_page:
+            response = self.client.get(
+                "/subscription/purchase?plan_code=quarterly"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        load_checkout_page.assert_called_once_with(
+            {"plan_code": "quarterly", "billing_country": "NZ"}
+        )
+
     def test_validates_required_and_malformed_fields_without_database_access(self):
         with patch("momentum.routes.subscription_purchase.get_db") as get_db:
             response = self.client.post(

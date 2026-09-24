@@ -104,9 +104,9 @@
 
                 <li class="nav-item">
                   <a
-                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %} active{% endif %}"
-                    href="{{ url_for('subscription_purchase.purchase') }}"
-                    {% if current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %}aria-current="page"{% endif %}
+                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %} active{% endif %}"
+                    href="{{ url_for('subscription_plans.plans') }}"
+                    {% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %}aria-current="page"{% endif %}
                   ><span class="premium-nav-spark" aria-hidden="true">&#10022;</span>Premium</a>
                 </li>
 

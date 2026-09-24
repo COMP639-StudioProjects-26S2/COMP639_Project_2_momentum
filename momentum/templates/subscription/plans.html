@@ -16,15 +16,59 @@
 
   .comparison-card {
     overflow: hidden;
-    background: linear-gradient(145deg, #ffffff 0%, #f4f8ff 100%);
+    border: 1px solid #e4e7ec !important;
+    background: #fff;
+    font-family: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+  }
+
+  .comparison-title {
+    color: #172033;
+    font-size: 1.45rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  .comparison-table {
+    min-width: 52rem;
+    overflow: hidden;
+    border: 1px solid #d0d5dd;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 0.75rem;
+    color: #344054;
+    font-size: 0.93rem;
+    line-height: 1.45;
+  }
+
+  .comparison-table > :not(caption) > * > * {
+    padding: 0.9rem 1rem;
+    border: 0;
+    border-right: 1px solid #e4e7ec;
+    border-bottom: 1px solid #e4e7ec;
+    vertical-align: middle;
+  }
+
+  .comparison-table tr > *:last-child {
+    border-right: 0;
+  }
+
+  .comparison-table tbody tr:last-child > * {
+    border-bottom: 0;
   }
 
   .comparison-table thead th {
-    border-bottom-width: 0;
+    background: #f8fafc;
+    color: #475467;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
-  .comparison-table .free-heading {
-    background: #eef1f5;
+  .comparison-table .free-heading,
+  .comparison-table .trial-heading {
+    background: #fff;
     color: #344054;
   }
 
@@ -33,42 +77,87 @@
     color: #fff;
   }
 
-  .comparison-table tbody td:nth-child(3) {
-    background: rgba(13, 110, 253, 0.06);
+  .plan-column-title {
+    display: block;
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-transform: none;
+  }
+
+  .plan-column-subtitle {
+    display: block;
+    margin-top: 0.18rem;
+    color: #667085;
+    font-size: 0.78rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-transform: none;
+  }
+
+  .premium-heading .plan-column-subtitle {
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  .comparison-table tbody th {
+    width: 26%;
+    background: #fcfcfd;
+    color: #101828;
+    font-size: 0.93rem;
+    font-weight: 600;
+  }
+
+  .comparison-table tbody td {
+    color: #344054;
+    font-size: 0.92rem;
+    font-weight: 400;
+  }
+
+  .comparison-table tbody td:nth-child(4) {
+    background: #f5f9ff;
   }
 
   .comparison-table tbody tr:hover > * {
-    background-color: rgba(13, 110, 253, 0.1);
+    background-color: #f8fbff;
   }
 
-  .free-limit {
-    display: inline-flex;
-    padding: 0.32rem 0.65rem;
-    border: 1px solid #d0d5dd;
-    border-radius: 999px;
-    background: #f8f9fa;
-    color: #475467;
-    font-weight: 600;
+  .comparison-table tbody tr:hover > td:nth-child(4) {
+    background-color: #edf5ff;
+  }
+
+  .free-limit,
+  .trial-access {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #344054;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.005em;
   }
 
   .premium-unlimited {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.38rem 0.75rem;
-    border-radius: 999px;
-    background: linear-gradient(135deg, #0d6efd, #174ea6);
-    box-shadow: 0 0.35rem 0.8rem rgba(13, 110, 253, 0.2);
-    color: #fff;
-    font-weight: 700;
+    gap: 0.32rem;
+    padding: 0.28rem 0.55rem;
+    border: 1px solid #b8d4ff;
+    border-radius: 0.5rem;
+    background: #eaf2ff;
+    box-shadow: none;
+    color: #0b57d0;
+    font-weight: 600;
     cursor: help;
-    transition: transform 140ms ease, box-shadow 140ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease;
   }
 
   .premium-unlimited:hover,
   .premium-unlimited:focus {
-    transform: scale(1.05);
-    box-shadow: 0 0.55rem 1.1rem rgba(13, 110, 253, 0.3);
+    border-color: #86b7fe;
+    background: #dceaff;
     outline: none;
   }
 
@@ -151,31 +240,56 @@
 
   <section class="card comparison-card border-0 shadow-sm rounded-4 mb-3" aria-labelledby="comparison-title">
     <div class="card-body p-4">
-      <h2 id="comparison-title" class="h4 mb-3">Free vs Premium</h2>
+      <h2 id="comparison-title" class="comparison-title mb-3">Compare plans</h2>
       <div class="table-responsive">
         <table class="table comparison-table table-hover align-middle mb-0">
           <thead>
             <tr>
               <th scope="col">Feature</th>
-              <th class="free-heading" scope="col">Free</th>
-              <th class="premium-heading" scope="col">Trial and Premium &#10022;</th>
+              <th class="free-heading" scope="col">
+                <span class="plan-column-title">Free</span>
+                <span class="plan-column-subtitle">Standard access</span>
+              </th>
+              <th class="trial-heading" scope="col">
+                <span class="plan-column-title">Free Trial</span>
+                <span class="plan-column-subtitle">One month</span>
+              </th>
+              <th class="premium-heading" scope="col">
+                <span class="plan-column-title">Premium</span>
+                <span class="plan-column-subtitle">Full access</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">Active projects</th>
               <td><span class="free-limit">Up to 5</span></td>
-              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Available with a Free Trial or active Premium subscription"><span aria-hidden="true">&#10022;</span> Unlimited</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Included with an active Premium subscription">Unlimited</span></td>
             </tr>
             <tr>
               <th scope="row">Members per project</th>
               <td><span class="free-limit">Up to 5 others</span></td>
-              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Available with a Free Trial or active Premium subscription"><span aria-hidden="true">&#10022;</span> Unlimited</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Included with an active Premium subscription">Unlimited</span></td>
             </tr>
             <tr>
               <th scope="row">Exports</th>
               <td><span class="free-limit">1 project, up to 31 days</span></td>
-              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Export multiple projects across any date range"><span aria-hidden="true">&#10022;</span> Unlimited</span> <span class="small text-muted ms-1">projects and date range</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Export multiple projects across any date range">Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Premium features</th>
+              <td>Not included</td>
+              <td>All included</td>
+              <td><strong>All included</strong></td>
+            </tr>
+            <tr>
+              <th scope="row">Access period</th>
+              <td>Ongoing</td>
+              <td>One calendar month</td>
+              <td>Selected subscription period</td>
             </tr>
           </tbody>
         </table>

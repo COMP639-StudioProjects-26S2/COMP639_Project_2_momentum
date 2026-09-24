@@ -61,8 +61,9 @@ class SubscriptionPlansTests(unittest.TestCase):
         ):
             response = self.client.get("/subscription/plans")
 
-        self.assertIn(b"Free vs Premium", response.data)
+        self.assertIn(b"Compare plans", response.data)
         self.assertIn(b"Up to 5", response.data)
+        self.assertIn(b"One calendar month", response.data)
         self.assertIn(b"Unlimited", response.data)
         self.assertIn(b"include 15% GST", response.data)
 

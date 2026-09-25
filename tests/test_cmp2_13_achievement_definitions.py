@@ -1,6 +1,7 @@
 import unittest
 from decimal import Decimal
 from pathlib import Path
+import re
 from unittest.mock import MagicMock, patch
 
 import psycopg2
@@ -18,7 +19,7 @@ ACHIEVEMENT_ROW = (
     "First project",
     "Create your first project.",
     "/static/images/achievements/first-project.svg",
-    "created_projects",
+    "owned_projects",
     Decimal("1.00"),
     10,
     True,
@@ -50,7 +51,7 @@ class AchievementDefinitionTests(unittest.TestCase):
             "name": "First project",
             "description": "Create your first project.",
             "icon_path": "/static/images/achievements/first-project.svg",
-            "trigger_type": "created_projects",
+            "trigger_type": "owned_projects",
             "target_value": "1",
             "points": "10",
         }
@@ -113,7 +114,7 @@ class AchievementDefinitionTests(unittest.TestCase):
         self.assertIn("Name is required.", errors)
         self.assertIn("Description is required.", errors)
         self.assertIn("Icon is required.", errors)
-        self.assertTrue(any("Trigger must" in error for error in errors))
+        self.assertIn("Select a supported achievement metric.", errors)
         self.assertIn("Target must be a number greater than zero.", errors)
         self.assertIn("Points must be a whole number of zero or more.", errors)
 
@@ -138,6 +139,30 @@ class AchievementDefinitionTests(unittest.TestCase):
         self.assertEqual(insert_call.args[1][0], "first_project")
         self.assertEqual(insert_call.args[1][5], Decimal("1"))
         connection.commit.assert_called_once()
+
+    def test_admin_can_reuse_a_metric_without_a_schema_change(self):
+        self.sign_in()
+        connection, cursor = self.connection(fetchone_values=[(True,), None, (13,)])
+        with patch(
+            "momentum.routes.achievement_definitions.get_db",
+            return_value=connection,
+        ):
+            response = self.client.post(
+                "/admin/achievements/new",
+                data=self.valid_form(
+                    name="Five Hour Focus",
+                    trigger_type="tracked_minutes",
+                    target_value="300",
+                ),
+            )
+
+        self.assertEqual(response.status_code, 302)
+        insert_call = next(
+            call for call in cursor.execute.call_args_list
+            if "INSERT INTO achievement_definitions" in call.args[0]
+        )
+        self.assertEqual(insert_call.args[1][4], "tracked_minutes")
+        self.assertEqual(insert_call.args[1][5], Decimal("300"))
 
     def test_duplicate_name_returns_a_clear_error(self):
         self.sign_in()
@@ -223,14 +248,53 @@ class AchievementDefinitionTests(unittest.TestCase):
             "first_project",
             "first_time_entry",
             "detailed_tracker",
+            "clear_communicator",
+            "description_habit",
+            "first_hour",
+            "ten_hours",
+            "project_explorer",
+            "project_adventurer",
+            "getting_into_rhythm",
+            "weekly_momentum",
+            "fifty_entries",
+            "hundred_entries",
+            "first_daily_goal",
+            "ten_daily_goals",
+            "first_weekly_goal",
+            "four_weekly_goals",
+            "three_day_streak",
+            "five_day_streak",
+            "ten_day_streak",
+            "twenty_day_streak",
+            "legacy_pioneer",
         ):
             self.assertIn(f"'{achievement_code}'", schema)
         self.assertIn("'owned_projects'", schema)
         self.assertIn("'completed_time_entries'", schema)
-        self.assertNotIn("meaningful_description", schema)
+        for trigger_type in (
+            "meaningful_descriptions",
+            "tracked_minutes",
+            "distinct_projects_tracked",
+            "distinct_tracking_days",
+            "weekly_distinct_tracking_days",
+            "daily_goal_completions",
+            "weekly_goal_completions",
+            "weekday_streak",
+        ):
+            self.assertIn(f"'{trigger_type}'", schema)
         self.assertIn("WITH demo_users AS", schema)
         self.assertIn("LOWER(email) LIKE '%@momentum.local'", schema)
         self.assertIn("ON CONFLICT (user_id, achievement_id) DO UPDATE", schema)
+        self.assertIn("locked with partial progress", schema)
+        self.assertIn("notification_seen_at", schema)
+        self.assertIn("SET is_active = FALSE", schema)
+        self.assertIn("'/static/images/achievements/folder2-open.svg'", schema)
+        self.assertNotIn("cdn.jsdelivr.net", schema)
+        icon_paths = set(re.findall(r"/static/images/achievements/[^']+\.svg", schema))
+        self.assertEqual(len(icon_paths), 21)
+        for icon_path in icon_paths:
+            local_path = Path("momentum/static") / icon_path.removeprefix("/static/")
+            self.assertTrue(local_path.is_file(), f"Missing achievement icon: {local_path}")
 
     def test_code_generation_is_stable_and_machine_readable(self):
         self.assertEqual(code_from_name("  First Project!  "), "first_project")

@@ -938,6 +938,12 @@ def finish(entry_id):
                 """,
                 (finished_at, activity, description or None, entry_id, user_id),
             )
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "completed_time_entries",
+            project_id=selected_entry[1],
+        )
         connection.commit()
     except ExclusionViolation:
         connection.rollback()
@@ -945,6 +951,12 @@ def finish(entry_id):
         return redirect(url_for("time_entries.overall_timeline"))
 
     flash("Time entry updated.", "success")
+    for achievement in newly_unlocked:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
     return redirect(safe_internal_url(request.form.get("next"), url_for("time_entries.overall_timeline")))
 
 
@@ -984,11 +996,17 @@ def reschedule(entry_id):
                 """,
                 (start_timestamp, end_timestamp, entry_id, user_id),
             )
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "completed_time_entries",
+            project_id=entry[1],
+        )
         connection.commit()
     except ExclusionViolation:
         connection.rollback()
         return jsonify(error="This change would overlap another time entry."), 409
-    return jsonify(ok=True)
+    return jsonify(ok=True, achievements=newly_unlocked)
 
 
 @bp.post("/time-entries/<int:entry_id>/delete")
@@ -1101,6 +1119,12 @@ def edit(entry_id):
                 (start_timestamp, end_timestamp, form["activity"],
                  form["description"] or None, entry_id, user_id),
             )
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "completed_time_entries",
+            project_id=entry[1],
+        )
         connection.commit()
     except ExclusionViolation:
         connection.rollback()
@@ -1110,4 +1134,10 @@ def edit(entry_id):
         ), 409
 
     flash("Time entry updated successfully.", "success")
+    for achievement in newly_unlocked:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
     return redirect(return_url)

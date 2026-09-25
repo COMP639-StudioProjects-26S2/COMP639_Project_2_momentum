@@ -28,10 +28,10 @@ class AutomaticAchievementTests(unittest.TestCase):
         self.assertIn("AND ad.is_active", query)
         self.assertIn("subscription_tier_at(%s)", query)
         self.assertIn("eu.tier IN ('trial', 'premium')", query)
-        self.assertIn("ad.trigger_type = %s", query)
+        self.assertIn("cp.trigger_type = ad.trigger_type", query)
         self.assertIn("ON CONFLICT (user_id, achievement_id) DO UPDATE", query)
         self.assertIn("COALESCE", query)
-        self.assertEqual(values, (7, 7, 7, "owned_projects", 7, 22))
+        self.assertEqual(values, (7, 7, 7, 7, 22))
         self.assertEqual(
             result,
             [{"achievement_id": 3, "name": "First Project", "points": 10}],
@@ -47,8 +47,33 @@ class AutomaticAchievementTests(unittest.TestCase):
 
         query, values = cursor.execute.call_args.args
         self.assertIn("FROM time_entries", query)
-        self.assertIn("WHERE user_id = %s", query)
+        self.assertIn("WHERE te.user_id = %s", query)
         self.assertEqual(values[0:2], (9, 9))
+
+    def test_time_entry_event_calculates_all_starter_progress(self):
+        connection = MagicMock()
+        connection.cursor.return_value.fetchall.return_value = []
+
+        award_achievements(connection, 9, "completed_time_entries", 31)
+
+        query = connection.cursor.return_value.execute.call_args.args[0]
+        self.assertIn("CHAR_LENGTH(BTRIM", query)
+        self.assertIn(">= 20", query)
+        self.assertIn("SUM(EXTRACT(EPOCH", query)
+        self.assertIn("COUNT(DISTINCT project_id)", query)
+        self.assertIn("COUNT(DISTINCT local_date)", query)
+        self.assertIn("DATE_TRUNC('week'", query)
+        self.assertIn("AT TIME ZONE u.timezone", query)
+        self.assertIn("AS trigger_type", query)
+        self.assertIn("AS progress_value", query)
+        for trigger in (
+            "meaningful_descriptions",
+            "tracked_minutes",
+            "distinct_projects_tracked",
+            "distinct_tracking_days",
+            "weekly_distinct_tracking_days",
+        ):
+            self.assertIn(trigger, query)
 
     def test_free_accounts_are_excluded_by_the_effective_tier_gate(self):
         connection = MagicMock()

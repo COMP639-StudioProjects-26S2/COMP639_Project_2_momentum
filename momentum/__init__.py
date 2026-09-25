@@ -35,6 +35,7 @@ def create_app(test_config=None):
     from .routes.subscription_purchase import bp as subscription_purchase_bp
     from .routes.subscription_payments import bp as subscription_payments_bp
     from .routes.subscription_trial import bp as subscription_trial_bp
+    from .routes.achievement_definitions import bp as achievement_definitions_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(profile_bp)
@@ -45,6 +46,7 @@ def create_app(test_config=None):
     app.register_blueprint(subscription_purchase_bp)
     app.register_blueprint(subscription_payments_bp)
     app.register_blueprint(subscription_trial_bp)
+    app.register_blueprint(achievement_definitions_bp)
     app.register_blueprint(timesheet_export_bp)
     app.register_blueprint(subscription_plans_bp)
 

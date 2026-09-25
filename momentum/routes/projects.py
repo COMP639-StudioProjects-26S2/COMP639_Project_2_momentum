@@ -23,6 +23,7 @@ from flask import (
 )
 
 from ..db import get_db
+from ..achievements import award_achievements
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 
@@ -1060,6 +1061,12 @@ def transfer_project_ownership(project_id):
                     (project_id, target_user_id),
                 )
 
+        award_achievements(
+            connection,
+            target_user_id,
+            "owned_projects",
+            project_id=project_id,
+        )
         connection.commit()
     except Exception:
         connection.rollback()
@@ -1250,6 +1257,13 @@ def create():
                 (project_id, user_id),
             )
 
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "owned_projects",
+            project_id=project_id,
+        )
+
         # Save both inserts together as one database transaction.
         connection.commit()
     except Exception as exc:
@@ -1269,6 +1283,12 @@ def create():
         raise
 
     flash("Project created successfully.", "success")
+    for achievement in newly_unlocked:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
 
     # The shared project-list story will provide this page.
     return redirect("/projects")

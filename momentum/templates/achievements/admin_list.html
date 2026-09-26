@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Manage achievements | Momentum{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+  <div>
+    <p class="time-page-eyebrow mb-2">Administration</p>
+    <h1 class="mb-1">Achievement definitions</h1>
+    <p class="text-muted mb-0">Create and maintain the rules used by Momentum achievements.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('achievement_definitions.create') }}">Create achievement</a>
+</div>
+
+{% if achievements %}
+  <section class="app-panel app-panel-wide p-0 overflow-hidden" aria-label="Achievement definitions">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Achievement</th>
+            <th scope="col">Trigger</th>
+            <th scope="col">Target</th>
+            <th scope="col">Points</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for achievement in achievements %}
+            <tr>
+              <td>
+                <div class="d-flex align-items-start gap-3">
+                  <img src="{{ achievement.icon_path }}" alt="" width="40" height="40" class="rounded object-fit-contain border bg-white">
+                  <div>
+                    <strong>{{ achievement.name }}</strong>
+                    <div class="small text-muted">{{ achievement.description }}</div>
+                    <code class="small">{{ achievement.code }}</code>
+                  </div>
+                </div>
+              </td>
+              <td><code>{{ achievement.trigger_type }}</code></td>
+              <td>{{ achievement.target_value }}</td>
+              <td>{{ achievement.points }}</td>
+              <td>
+                {% if achievement.is_active %}
+                  <span class="badge text-bg-success">Active</span>
+                {% else %}
+                  <span class="badge text-bg-secondary">Inactive</span>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('achievement_definitions.edit', achievement_id=achievement.achievement_id) }}">Edit</a>
+                <form class="d-inline" method="post" action="{{ url_for('achievement_definitions.set_status', achievement_id=achievement.achievement_id) }}">
+                  {% if achievement.is_active %}
+                    <input type="hidden" name="action" value="deactivate">
+                    <button class="btn btn-sm btn-outline-danger" type="submit">Deactivate</button>
+                  {% else %}
+                    <input type="hidden" name="action" value="activate">
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">Activate</button>
+                  {% endif %}
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% else %}
+  <section class="app-panel text-center py-5" role="status">
+    <h2 class="h4">No achievements yet</h2>
+    <p class="text-muted">Create the first definition to configure an achievement rule.</p>
+    <a class="btn btn-primary" href="{{ url_for('achievement_definitions.create') }}">Create achievement</a>
+  </section>
+{% endif %}
+{% endblock %}

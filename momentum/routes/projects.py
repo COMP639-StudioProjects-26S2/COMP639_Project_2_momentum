@@ -23,7 +23,7 @@ from flask import (
     url_for,
 )
 
-from ..db import get_db
+from ..db import assert_export_allowed, export_error_message, get_db, validate_export_request
 from ..achievements import award_achievements
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
@@ -451,6 +451,44 @@ def export_project_entries(project_id):
             )
 
         if errors:
+            return (
+                render_template(
+                    "projects/export.html",
+                    project=project,
+                    form=form,
+                    errors=errors,
+                    preview_entries=None,
+                ),
+                400,
+            )
+
+        validation_error = validate_export_request(
+            start_timestamp.date(), end_timestamp.date()
+        )
+        if validation_error:
+            errors.append(validation_error)
+            return (
+                render_template(
+                    "projects/export.html",
+                    project=project,
+                    form=form,
+                    errors=errors,
+                    preview_entries=None,
+                ),
+                400,
+            )
+
+        try:
+            assert_export_allowed(
+                connection,
+                session["user_id"],
+                [project_id],
+                start_timestamp.date(),
+                end_timestamp.date(),
+            )
+        except psycopg2.Error as error:
+            connection.rollback()
+            errors.append(export_error_message(error))
             return (
                 render_template(
                     "projects/export.html",

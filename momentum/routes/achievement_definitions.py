@@ -17,10 +17,10 @@ from flask import (
 )
 
 from ..db import get_db
+from ..achievements import ACHIEVEMENT_METRICS
 
 
 bp = Blueprint("achievement_definitions", __name__, url_prefix="/admin/achievements")
-TRIGGER_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,49}$")
 
 
 def admin_required(view):
@@ -90,10 +90,8 @@ def validate_achievement_form(form):
         errors.append("Name must be 120 characters or fewer.")
     if len(values["icon_path"]) > 500:
         errors.append("Icon path must be 500 characters or fewer.")
-    if values["trigger_type"] and not TRIGGER_PATTERN.fullmatch(values["trigger_type"]):
-        errors.append(
-            "Trigger must start with a letter and contain only lowercase letters, numbers, and underscores."
-        )
+    if values["trigger_type"] and values["trigger_type"] not in ACHIEVEMENT_METRICS:
+        errors.append("Select a supported achievement metric.")
 
     try:
         target = Decimal(values["target_value"])
@@ -209,6 +207,7 @@ def create():
         form=form,
         errors=errors,
         achievement=None,
+        achievement_metrics=ACHIEVEMENT_METRICS,
     ), 400 if errors else 200
 
 
@@ -276,6 +275,7 @@ def edit(achievement_id):
         form=form,
         errors=errors,
         achievement=achievement,
+        achievement_metrics=ACHIEVEMENT_METRICS,
     ), 400 if errors else 200
 
 

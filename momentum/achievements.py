@@ -1,6 +1,21 @@
 """Automatic achievement progress and award evaluation for CMP2-14."""
 
 
+ACHIEVEMENT_METRICS = {
+    "owned_projects": "Projects owned",
+    "completed_time_entries": "Completed time entries",
+    "meaningful_descriptions": "Entries with a description of 20+ characters",
+    "tracked_minutes": "Total tracked minutes",
+    "distinct_projects_tracked": "Distinct projects with tracked time",
+    "distinct_tracking_days": "Distinct days with tracked time",
+    "weekly_distinct_tracking_days": "Most tracked days in one Monday–Sunday week",
+    "daily_goal_completions": "Completed daily tracking goals",
+    "weekly_goal_completions": "Completed weekly tracking goals",
+    "weekday_streak": "Consecutive qualifying weekdays",
+}
+
+# These are event families, not the definition metrics shown in the admin UI.
+# A time-entry event recalculates all time-entry metrics in one query.
 SUPPORTED_TRIGGERS = frozenset({"owned_projects", "completed_time_entries"})
 
 
@@ -16,15 +31,58 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
 
     if trigger_type == "owned_projects":
         progress_sql = """
-            SELECT COUNT(*)::NUMERIC
+            SELECT 'owned_projects'::VARCHAR AS trigger_type,
+                   COUNT(*)::NUMERIC AS progress_value
             FROM project_members
             WHERE user_id = %s AND role = 'owner'
         """
     else:
+        # One entry event can advance several starter achievements.  Build the
+        # user's local date once, then expose one progress row per measurable
+        # rule so definitions remain data driven.
         progress_sql = """
-            SELECT COUNT(*)::NUMERIC
-            FROM time_entries
-            WHERE user_id = %s
+            WITH user_entries AS (
+                SELECT
+                    te.project_id,
+                    te.start_timestamp,
+                    te.end_timestamp,
+                    te.description,
+                    (te.start_timestamp AT TIME ZONE u.timezone)::DATE AS local_date
+                FROM time_entries AS te
+                INNER JOIN users AS u ON u.user_id = te.user_id
+                WHERE te.user_id = %s
+            ),
+            weekly_days AS (
+                SELECT
+                    DATE_TRUNC('week', local_date::TIMESTAMP) AS local_week,
+                    COUNT(DISTINCT local_date)::NUMERIC AS active_days
+                FROM user_entries
+                GROUP BY DATE_TRUNC('week', local_date::TIMESTAMP)
+            )
+            SELECT 'completed_time_entries'::VARCHAR AS trigger_type,
+                   COUNT(*)::NUMERIC AS progress_value
+            FROM user_entries
+            UNION ALL
+            SELECT 'meaningful_descriptions'::VARCHAR, COUNT(*)::NUMERIC
+            FROM user_entries
+            WHERE CHAR_LENGTH(BTRIM(COALESCE(description, ''))) >= 20
+            UNION ALL
+            SELECT 'tracked_minutes'::VARCHAR,
+                   COALESCE(SUM(EXTRACT(EPOCH FROM
+                       (end_timestamp - start_timestamp)) / 60), 0)::NUMERIC
+            FROM user_entries
+            UNION ALL
+            SELECT 'distinct_projects_tracked'::VARCHAR,
+                   COUNT(DISTINCT project_id)::NUMERIC
+            FROM user_entries
+            UNION ALL
+            SELECT 'distinct_tracking_days'::VARCHAR,
+                   COUNT(DISTINCT local_date)::NUMERIC
+            FROM user_entries
+            UNION ALL
+            SELECT 'weekly_distinct_tracking_days'::VARCHAR,
+                   COALESCE(MAX(active_days), 0)::NUMERIC
+            FROM weekly_days
         """
 
     # Use a cursor owned by this helper so callers can evaluate from any route
@@ -37,10 +95,7 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                 SELECT subscription_tier_at(%s) AS tier
             ),
             current_progress AS (
-                SELECT progress_count.count AS progress_value
-                FROM (
-                    {progress_sql}
-                ) AS progress_count
+                {progress_sql}
             ),
             candidates AS (
                 SELECT
@@ -51,14 +106,14 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                     ad.target_value,
                     (ua.unlocked_at IS NOT NULL) AS was_unlocked
                 FROM achievement_definitions AS ad
-                CROSS JOIN current_progress AS cp
+                INNER JOIN current_progress AS cp
+                  ON cp.trigger_type = ad.trigger_type
                 LEFT JOIN user_achievements AS ua
                   ON ua.user_id = %s
                  AND ua.achievement_id = ad.achievement_id
                 CROSS JOIN eligible_user AS eu
                 WHERE eu.tier IN ('trial', 'premium')
                   AND ad.is_active
-                  AND ad.trigger_type = %s
             ),
             newly_unlocked AS (
                 SELECT achievement_id, name, points
@@ -97,7 +152,7 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
               ON pu.achievement_id = nu.achievement_id
             ORDER BY nu.achievement_id
             """,
-            (user_id, user_id, user_id, trigger_type, user_id, project_id),
+            (user_id, user_id, user_id, user_id, project_id),
         )
         return [
             {"achievement_id": row[0], "name": row[1], "points": row[2]}

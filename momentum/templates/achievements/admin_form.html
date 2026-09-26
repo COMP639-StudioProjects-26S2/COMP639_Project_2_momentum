@@ -39,12 +39,17 @@
       <div class="col-12">
         <label class="form-label" for="icon_path">Icon path or URL</label>
         <input class="form-control" id="icon_path" name="icon_path" maxlength="500" required value="{{ form.get('icon_path', '') }}" aria-describedby="icon-help">
-        <div class="form-text" id="icon-help">Use a static asset path such as /static/images/achievements/first-project.svg or a trusted image URL.</div>
+        <div class="form-text" id="icon-help">Prefer a checked-in asset such as /static/images/achievements/folder-check.svg so the icon works offline.</div>
       </div>
       <div class="col-md-7">
-        <label class="form-label" for="trigger_type">Trigger</label>
-        <input class="form-control" id="trigger_type" name="trigger_type" maxlength="50" required value="{{ form.get('trigger_type', '') }}" aria-describedby="trigger-help">
-        <div class="form-text" id="trigger-help">Use a stable event name such as first_project or completed_time_entries.</div>
+        <label class="form-label" for="trigger_type">Metric</label>
+        <select class="form-select" id="trigger_type" name="trigger_type" required aria-describedby="trigger-help">
+          <option value="">Select a metric</option>
+          {% for metric_key, metric_label in achievement_metrics.items() %}
+            <option value="{{ metric_key }}" {% if form.get('trigger_type') == metric_key %}selected{% endif %}>{{ metric_label }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text" id="trigger-help">Choose what Momentum will measure. You can reuse a metric with different targets.</div>
       </div>
       <div class="col-md-5">
         <label class="form-label" for="target_value">Target</label>

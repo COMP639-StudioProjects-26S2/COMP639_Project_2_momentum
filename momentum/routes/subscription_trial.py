@@ -4,6 +4,7 @@ import psycopg2
 from flask import Blueprint, current_app, flash, redirect, render_template, session, url_for
 
 from ..db import get_db
+from ..subscription_state import store_subscription_session
 from .profile import login_required
 
 
@@ -76,7 +77,7 @@ def confirm_trial():
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT start_premium_trial(%s)", (session["user_id"],))
-            cursor.fetchone()
+            trial_ends_at = cursor.fetchone()[0]
         connection.commit()
     except psycopg2.Error as error:
         connection.rollback()
@@ -93,6 +94,7 @@ def confirm_trial():
         flash(message, "danger")
         return redirect(url_for("subscription_trial.trial"))
 
+    store_subscription_session("trial", trial_ends_at)
     flash("Your one-month Free Trial is now active.", "success")
     return redirect(url_for("subscription_trial.trial_success"))
 

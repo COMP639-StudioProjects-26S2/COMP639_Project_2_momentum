@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% from "subscription/_tier_icon.html" import tier_icon %}
+
+{% block title %}My subscription | Momentum{% endblock %}
+
+{% block content %}
+<section class="subscription-page" aria-labelledby="subscription-title">
+  <header class="subscription-hero subscription-hero-{{ subscription.status }}">
+    <div class="subscription-hero-copy">
+      <span class="subscription-eyebrow">Account access</span>
+      <h1 id="subscription-title">My subscription</h1>
+      <p>See your current plan, access and important dates in one place.</p>
+    </div>
+    <div class="subscription-hero-status" aria-label="Current account status: {{ subscription.status_label }}">
+      <span class="subscription-hero-status-icon">{{ tier_icon(subscription.status, "subscription-status-icon") }}</span>
+      <span>
+        <small>Current plan</small>
+        <strong>{{ subscription.status_label }}</strong>
+      </span>
+    </div>
+  </header>
+
+  <div class="subscription-content-grid">
+    <article class="subscription-overview-card">
+      {% if subscription.status == "free" %}
+        <div class="subscription-section-heading">
+          <div>
+            <span class="subscription-section-kicker">Plan overview</span>
+            <h2>Free access</h2>
+          </div>
+          <span class="subscription-state-pill subscription-state-free"><span></span>Free</span>
+        </div>
+        <p class="subscription-section-lead">Premium access is not active on this account.</p>
+
+        <div class="subscription-free-summary">
+          <div class="subscription-summary-icon" aria-hidden="true">
+            {{ tier_icon("free", "subscription-summary-svg") }}
+          </div>
+          <div>
+            <strong>Your core Momentum workspace is ready.</strong>
+            <span>Compare plans when you need unlimited Premium access.</span>
+          </div>
+        </div>
+
+      {% elif subscription.status == "trial" %}
+        <div class="subscription-section-heading">
+          <div>
+            <span class="subscription-section-kicker">Plan overview</span>
+            <h2>Free Trial active</h2>
+          </div>
+          <span class="subscription-state-pill subscription-state-trial"><span></span>Active</span>
+        </div>
+        <p class="subscription-section-lead">All Premium features are available during your trial.</p>
+
+        <div class="subscription-period-timeline subscription-trial-timeline" aria-label="Free Trial period">
+          <div class="subscription-period-node">
+            <span class="subscription-period-label">Trial started</span>
+            <strong>{% if subscription.trial_started_at %}{{ subscription.trial_started_at.strftime('%d %b %Y') }}{% else %}Not available{% endif %}</strong>
+            <small>Premium features became available</small>
+          </div>
+          <div class="subscription-period-track" aria-hidden="true">
+            <span>One-month Free Trial</span>
+          </div>
+          <div class="subscription-period-node subscription-period-node-end">
+            <span class="subscription-period-label">Trial expires</span>
+            <strong>{{ subscription.trial_ends_at.strftime('%d %b %Y') }}</strong>
+            <small>Account returns to Free</small>
+          </div>
+        </div>
+
+      {% else %}
+        <div class="subscription-section-heading">
+          <div>
+            <span class="subscription-section-kicker">Plan overview</span>
+            <h2>Premium access active</h2>
+          </div>
+          <span class="subscription-state-pill {% if subscription.cancel_requested_at %}subscription-state-scheduled{% else %}subscription-state-active{% endif %}">
+            <span></span>{% if subscription.cancel_requested_at %}Cancellation scheduled{% else %}Active{% endif %}
+          </span>
+        </div>
+        <p class="subscription-section-lead">Your paid Premium features remain available through the current period.</p>
+
+        <div class="subscription-premium-facts">
+          <div>
+            <span>Plan</span>
+            <strong>{{ subscription.plan_name }}</strong>
+            <small>{{ subscription.period_months }} month{% if subscription.period_months != 1 %}s{% endif %} of access</small>
+          </div>
+          <div>
+            <span>Cancellation status</span>
+            <strong>{% if subscription.cancel_requested_at %}Scheduled{% else %}Active{% endif %}</strong>
+            <small>{% if subscription.cancel_requested_at %}No further action needed{% else %}No cancellation requested{% endif %}</small>
+          </div>
+        </div>
+
+        <div class="subscription-period-timeline" aria-label="Current Premium subscription period">
+          <div class="subscription-period-node">
+            <span class="subscription-period-label">Started</span>
+            <strong>{{ subscription.period_started_at.strftime('%d %b %Y') }}</strong>
+            <small>Premium access began</small>
+          </div>
+          <div class="subscription-period-track" aria-hidden="true">
+            <span>Current paid period</span>
+          </div>
+          <div class="subscription-period-node subscription-period-node-end">
+            <span class="subscription-period-label">{% if subscription.cancel_requested_at %}Access ends{% else %}Renewal date{% endif %}</span>
+            <strong>{{ subscription.period_ends_at.strftime('%d %b %Y') }}</strong>
+            <small>{% if subscription.cancel_requested_at %}Account returns to Free{% else %}Next subscription date{% endif %}</small>
+          </div>
+        </div>
+      {% endif %}
+    </article>
+
+    <aside class="subscription-action-card" aria-label="Subscription actions">
+      {% if subscription.status == "free" %}
+        <span class="subscription-action-icon subscription-action-icon-blue" aria-hidden="true">&#10022;</span>
+        <span class="subscription-section-kicker">Explore Premium</span>
+        <h2>Ready for more?</h2>
+        <p>Compare the one-month Free Trial with Monthly, Quarterly and Annual plans.</p>
+        <a class="btn btn-primary subscription-primary-action" href="{{ url_for('subscription_plans.plans') }}">
+          View plans <span aria-hidden="true">&rarr;</span>
+        </a>
+
+      {% elif subscription.status == "trial" %}
+        <span class="subscription-action-icon subscription-action-icon-trial" aria-hidden="true">&#9201;</span>
+        <span class="subscription-section-kicker">Trial access</span>
+        <h2>No cancellation needed</h2>
+        <p>Your trial ends automatically on {{ subscription.trial_ends_at.strftime('%d %b %Y') }}. No payment will be taken.</p>
+        <a class="btn btn-outline-primary subscription-primary-action" href="{{ url_for('subscription_plans.plans') }}">Compare paid plans</a>
+
+      {% elif subscription.cancel_requested_at %}
+        <span class="subscription-action-icon subscription-action-icon-warning" aria-hidden="true">&#10003;</span>
+        <span class="subscription-section-kicker">Account update</span>
+        <h2>Cancellation scheduled</h2>
+        <p>Premium access continues until {{ subscription.period_ends_at.strftime('%d %b %Y') }} and ends on that date.</p>
+        <a class="btn btn-outline-secondary subscription-primary-action" href="{{ url_for('subscription_payments.payment_history') }}">View payment history</a>
+
+      {% else %}
+        <span class="subscription-action-icon subscription-action-icon-premium" aria-hidden="true">&#9830;</span>
+        <span class="subscription-section-kicker">Manage plan</span>
+        <h2>Premium controls</h2>
+        <p>Review previous payments or schedule cancellation for the end of this period.</p>
+        <div class="subscription-action-stack">
+          <a class="btn btn-outline-primary" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a>
+          <a class="subscription-cancel-link" href="{{ url_for('subscription_management.cancel_subscription') }}">Request cancellation</a>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+</section>
+{% endblock %}

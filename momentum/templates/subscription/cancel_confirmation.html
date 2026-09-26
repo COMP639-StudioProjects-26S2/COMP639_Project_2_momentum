@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm cancellation | Momentum{% endblock %}
+
+{% block content %}
+<section class="subscription-cancel-page" aria-labelledby="cancel-title">
+  <a class="subscription-back-link" href="{{ url_for('subscription_management.manage_subscription') }}">
+    <span aria-hidden="true">&larr;</span> Back to my subscription
+  </a>
+
+  <header class="subscription-cancel-hero">
+    <div class="subscription-warning-mark" aria-hidden="true">!</div>
+    <div>
+      <span class="subscription-eyebrow">Premium subscription</span>
+      <h1 id="cancel-title">Confirm cancellation</h1>
+      <p>Your Premium access will stay active until the current paid period ends.</p>
+    </div>
+  </header>
+
+  <div class="subscription-cancel-grid">
+    <article class="subscription-cancel-explainer">
+      <span class="subscription-section-kicker">What happens next</span>
+      <h2>Access continues until {{ subscription.period_ends_at.strftime('%d %b %Y') }}</h2>
+      <p>Cancelling today does not remove any Premium features immediately.</p>
+
+      <ol class="subscription-cancel-timeline">
+        <li class="is-current">
+          <span class="subscription-timeline-marker" aria-hidden="true">1</span>
+          <div>
+            <strong>Cancellation is recorded</strong>
+            <span>Your current end date stays unchanged.</span>
+          </div>
+        </li>
+        <li>
+          <span class="subscription-timeline-marker" aria-hidden="true">2</span>
+          <div>
+            <strong>Premium access continues</strong>
+            <span>All Premium features remain available through the paid period.</span>
+          </div>
+        </li>
+        <li>
+          <span class="subscription-timeline-marker" aria-hidden="true">3</span>
+          <div>
+            <strong>Account returns to Free</strong>
+            <span>The change takes effect on {{ subscription.period_ends_at.strftime('%d %b %Y') }}.</span>
+          </div>
+        </li>
+      </ol>
+    </article>
+
+    <aside class="subscription-cancel-summary">
+      <span class="subscription-section-kicker">Cancellation summary</span>
+      <h2>{{ subscription.plan_name }} Premium</h2>
+      <dl>
+        <div>
+          <dt>Current plan</dt>
+          <dd>{{ subscription.plan_name }}</dd>
+        </div>
+        <div>
+          <dt>Access continues until</dt>
+          <dd>{{ subscription.period_ends_at.strftime('%d %b %Y') }}</dd>
+        </div>
+        <div>
+          <dt>Cancellation takes effect</dt>
+          <dd>{{ subscription.period_ends_at.strftime('%d %b %Y') }}</dd>
+        </div>
+      </dl>
+
+      <div class="subscription-cancel-notice">
+        <strong>No immediate access change</strong>
+        <span>Repeating this request will not shorten your access period.</span>
+      </div>
+
+      <form method="post" action="{{ url_for('subscription_management.cancel_subscription') }}" data-subscription-cancel-form>
+        <button class="btn btn-danger subscription-confirm-button" type="submit" data-cancel-submit>
+          Confirm cancellation
+        </button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('subscription_management.manage_subscription') }}">Keep subscription</a>
+      </form>
+    </aside>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelector("[data-subscription-cancel-form]")?.addEventListener("submit", function () {
+    const button = this.querySelector("[data-cancel-submit]");
+    button.disabled = true;
+    button.textContent = "Scheduling cancellation...";
+  });
+</script>
+{% endblock %}

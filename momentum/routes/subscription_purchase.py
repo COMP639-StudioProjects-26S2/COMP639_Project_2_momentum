@@ -19,6 +19,7 @@ from flask import (
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from ..db import get_db
+from ..subscription_state import store_subscription_session
 from .profile import login_required
 
 
@@ -248,7 +249,7 @@ def process_purchase(connection, user_id, plan_code, billing_country, idempotenc
     if payment is None:
         raise psycopg2.DatabaseError("Completed payment could not be read back")
     connection.commit()
-    return payment_id
+    return payment_id, payment[10]
 
 
 @bp.post("/purchase/confirm")
@@ -279,7 +280,7 @@ def confirm_purchase():
 
     connection = get_db()
     try:
-        payment_id = process_purchase(
+        payment_id, period_ends_at = process_purchase(
             connection,
             session["user_id"],
             checkout["plan_code"],
@@ -308,6 +309,7 @@ def confirm_purchase():
         )
         return redirect(url_for("subscription_purchase.purchase"))
 
+    store_subscription_session("premium", period_ends_at)
     return redirect(
         url_for("subscription_purchase.purchase_success", payment_id=payment_id)
     )

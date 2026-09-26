@@ -7,7 +7,6 @@ from psycopg2 import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import get_db
-from ..subscription_state import store_subscription_session
 
 
 bp = Blueprint("auth", __name__)
@@ -126,12 +125,9 @@ def login():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT u.user_id, u.username, u.password_hash, u.timezone,
-                   u.profile_image_path, subscription_tier_at(u.user_id),
-                   us.trial_ends_at, us.period_ends_at
-            FROM users u
-            LEFT JOIN user_subscriptions us ON us.user_id = u.user_id
-            WHERE u.username = %s
+            SELECT user_id, username, password_hash, timezone, profile_image_path
+            FROM users
+            WHERE username = %s
             """,
             (username,),
         )
@@ -143,14 +139,6 @@ def login():
         session["username"] = user[1]
         session["timezone"] = user[3] if len(user) > 3 and user[3] else "Pacific/Auckland"
         session["has_profile_image"] = bool(len(user) > 4 and user[4])
-        status = user[5] if len(user) > 5 else "free"
-        if status == "trial":
-            expires_at = user[6] if len(user) > 6 else None
-        elif status == "premium":
-            expires_at = user[7] if len(user) > 7 else None
-        else:
-            expires_at = None
-        store_subscription_session(status, expires_at)
         flash("Successfully logged in!", "success")
         return redirect(url_for("projects.project_list"))
 

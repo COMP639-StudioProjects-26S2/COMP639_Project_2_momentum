@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import psycopg2
 from flask import (
     abort,
     Blueprint,
@@ -31,6 +32,15 @@ from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 # Group all project-related routes under the /projects URL prefix.
 bp = Blueprint("projects", __name__, url_prefix="/projects")
 LOCAL_TIME_ZONE = ZoneInfo("Pacific/Auckland")
+FREE_MEMBER_LIMIT_MESSAGE = "Free project owners may have at most five other members"
+
+
+def member_limit_error_message(error):
+    """Keep the intentional membership-limit error clear and safe to show."""
+    message = getattr(getattr(error, "diag", None), "message_primary", None)
+    if message == FREE_MEMBER_LIMIT_MESSAGE:
+        return message
+    return "Unable to add this member. Please try again."
 
 
 def login_required(view):
@@ -1125,29 +1135,38 @@ def add_project_member(project_id):
                     errors.append("The selected user could not be found.")
                     status_code = 404
                 else:
-                    cursor.execute(
-                        """
-                        INSERT INTO project_members (project_id, user_id, role)
-                        VALUES (%s, %s, %s)
-                        ON CONFLICT (project_id, user_id) DO NOTHING
-                        RETURNING project_id
-                        """,
-                        (project_id, target_user_id, form["role"]),
-                    )
-                    if cursor.fetchone() is None:
-                        errors.append(
-                            f"{target_user[1]} already has access to this project."
+                    try:
+                        # PostgreSQL checks the owner's subscription at this
+                        # exact write, so stale pages and concurrent requests
+                        # cannot bypass the Free five-other-member limit.
+                        cursor.execute(
+                            """
+                            INSERT INTO project_members (project_id, user_id, role)
+                            VALUES (%s, %s, %s)
+                            ON CONFLICT (project_id, user_id) DO NOTHING
+                            RETURNING project_id
+                            """,
+                            (project_id, target_user_id, form["role"]),
                         )
+                    except psycopg2.Error as error:
+                        connection.rollback()
+                        errors.append(member_limit_error_message(error))
                         status_code = 409
                     else:
-                        connection.commit()
-                        flash(
-                            f"{target_user[1]} was added as {form['role'].title()}.",
-                            "success",
-                        )
-                        return redirect(
-                            url_for("projects.project_members", project_id=project_id)
-                        )
+                        if cursor.fetchone() is None:
+                            errors.append(
+                                f"{target_user[1]} already has access to this project."
+                            )
+                            status_code = 409
+                        else:
+                            connection.commit()
+                            flash(
+                                f"{target_user[1]} was added as {form['role'].title()}.",
+                                "success",
+                            )
+                            return redirect(
+                                url_for("projects.project_members", project_id=project_id)
+                            )
 
         users_to_add = available_users(cursor, project_id)
 

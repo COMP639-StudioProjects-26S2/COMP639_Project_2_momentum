@@ -9,6 +9,7 @@ from flask import Blueprint, abort, flash, has_request_context, jsonify, redirec
 from psycopg2.errors import ExclusionViolation
 
 from ..db import get_db
+from ..achievements import award_achievements
 from ..time_entry_validation import has_overlapping_time_entry
 from .projects import login_required
 
@@ -758,6 +759,12 @@ def create_from_timeline():
                             form["description"] or None,
                         ),
                     )
+                newly_unlocked = award_achievements(
+                    connection,
+                    user_id,
+                    "completed_time_entries",
+                    project_id=selected_project[0],
+                )
                 connection.commit()
             except ExclusionViolation:
                 connection.rollback()
@@ -765,6 +772,12 @@ def create_from_timeline():
 
             if not errors:
                 flash("Time entry recorded successfully.", "success")
+                for achievement in newly_unlocked:
+                    flash(
+                        f"Achievement unlocked: {achievement['name']} "
+                        f"(+{achievement['points']} points).",
+                        "success",
+                    )
                 return redirect(return_url)
 
     return render_template(
@@ -845,6 +858,12 @@ def create(project_id):
                     form["description"] or None,
                 ),
             )
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "completed_time_entries",
+            project_id=project[0],
+        )
         connection.commit()
     except ExclusionViolation:
         connection.rollback()
@@ -859,6 +878,12 @@ def create(project_id):
         )
 
     flash("Time entry recorded successfully.", "success")
+    for achievement in newly_unlocked:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
     return redirect(url_for("projects.view_project", project_id=project[0]))
 
 

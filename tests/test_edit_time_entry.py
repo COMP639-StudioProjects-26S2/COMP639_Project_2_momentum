@@ -106,7 +106,7 @@ class EditTimeEntryTests(unittest.TestCase):
                 data={"start_timestamp": "2026-08-15T11:00", "end_timestamp": "2026-08-15T12:30"},
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json, {"ok": True})
+        self.assertEqual(response.json, {"ok": True, "achievements": []})
         self.assertIn("UPDATE time_entries", self.cursor.execute.call_args.args[0])
         self.assertEqual(self.cursor.execute.call_args.args[1][-2:], (12, 7))
         self.connection.commit.assert_called_once()

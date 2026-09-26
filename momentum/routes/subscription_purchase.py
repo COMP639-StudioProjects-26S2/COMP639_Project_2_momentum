@@ -19,6 +19,7 @@ from flask import (
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from ..db import get_db
+from ..subscription_state import store_subscription_session
 from .profile import login_required
 
 
@@ -177,7 +178,12 @@ def load_checkout_page(values=None, errors=(), status_code=200):
 def purchase():
     """Collect and validate fictional payment details, then show a review."""
     if request.method == "GET":
-        return load_checkout_page()
+        selected_plan = request.args.get("plan_code", "monthly").strip().lower()
+        if selected_plan not in PLAN_CODES:
+            selected_plan = "monthly"
+        return load_checkout_page(
+            {"plan_code": selected_plan, "billing_country": "NZ"}
+        )
 
     values, errors = validate_checkout(request.form)
     if errors:
@@ -243,7 +249,7 @@ def process_purchase(connection, user_id, plan_code, billing_country, idempotenc
     if payment is None:
         raise psycopg2.DatabaseError("Completed payment could not be read back")
     connection.commit()
-    return payment_id
+    return payment_id, payment[10]
 
 
 @bp.post("/purchase/confirm")
@@ -274,7 +280,7 @@ def confirm_purchase():
 
     connection = get_db()
     try:
-        payment_id = process_purchase(
+        payment_id, period_ends_at = process_purchase(
             connection,
             session["user_id"],
             checkout["plan_code"],
@@ -303,6 +309,7 @@ def confirm_purchase():
         )
         return redirect(url_for("subscription_purchase.purchase"))
 
+    store_subscription_session("premium", period_ends_at)
     return redirect(
         url_for("subscription_purchase.purchase_success", payment_id=payment_id)
     )
@@ -326,6 +333,7 @@ def purchase_success(payment_id):
     if row is None:
         return render_template("errors/http_error.html", code=404), 404
     payment = {
+        "payment_id": payment_id,
         "transaction_reference": row[0],
         "plan_code": row[1],
         "period_months": row[2],

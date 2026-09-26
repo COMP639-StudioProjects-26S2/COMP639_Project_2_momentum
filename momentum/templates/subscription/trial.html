@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Free Trial | Momentum{% endblock %}
+{% block content %}
+<section class="trial-page" aria-labelledby="trial-title">
+  <div class="trial-panel">
+    <div class="trial-panel-body">
+      <span class="badge rounded-pill text-bg-primary mb-3">Premium Free Trial</span>
+
+      {% if eligibility == "eligible" %}
+        <h1 class="display-6 fw-bold mb-3" id="trial-title">Try Premium free for one month</h1>
+        <p class="lead text-muted">Unlock every Premium feature with no payment details required.</p>
+
+        <div class="trial-highlights my-4">
+          <div class="trial-highlight">
+            <strong>NZ $0</strong>
+            <span>No payment</span>
+          </div>
+          <div class="trial-highlight">
+            <strong>1 month</strong>
+            <span>Calendar month</span>
+          </div>
+          <div class="trial-highlight">
+            <strong>All features</strong>
+            <span>Premium access</span>
+          </div>
+        </div>
+
+        <p class="small text-muted">Each account can use the free trial once. It starts when you confirm and returns to Free after one calendar month.</p>
+        <form method="post" action="{{ url_for('subscription_trial.confirm_trial') }}">
+          <button class="btn btn-primary btn-lg w-100" type="submit">Start my Free Trial</button>
+        </form>
+
+      {% elif eligibility == "active" %}
+        <h1 class="display-6 fw-bold mb-3" id="trial-title">Your Free Trial is active</h1>
+        <p class="lead text-muted">All Premium features are available on your account.</p>
+        <div class="trial-dates my-4">
+          <div class="trial-date-card">
+            <span>Started</span>
+            <strong>{{ state.trial_started_at.strftime('%d %b %Y, %H:%M') }}</strong>
+          </div>
+          <div class="trial-date-card">
+            <span>Expires</span>
+            <strong>{{ state.trial_ends_at.strftime('%d %b %Y, %H:%M') }}</strong>
+          </div>
+        </div>
+        <a class="btn btn-primary btn-lg w-100" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+
+      {% elif eligibility == "premium" %}
+        <h1 class="display-6 fw-bold mb-3" id="trial-title">Premium is already active</h1>
+        <p class="lead text-muted">Your account already has full Premium access.</p>
+        <a class="btn btn-primary btn-lg w-100" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+
+      {% else %}
+        <h1 class="display-6 fw-bold mb-3" id="trial-title">Free Trial already used</h1>
+        <p class="lead text-muted">Each account can receive one free trial, including after that trial has expired.</p>
+        {% if state.trial_started_at and state.trial_ends_at %}
+          <div class="trial-dates my-4">
+            <div class="trial-date-card">
+              <span>Trial started</span>
+              <strong>{{ state.trial_started_at.strftime('%d %b %Y') }}</strong>
+            </div>
+            <div class="trial-date-card">
+              <span>Trial expired</span>
+              <strong>{{ state.trial_ends_at.strftime('%d %b %Y') }}</strong>
+            </div>
+          </div>
+        {% endif %}
+        <a class="btn btn-primary btn-lg w-100" href="{{ url_for('subscription_purchase.purchase') }}">View Premium plans</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

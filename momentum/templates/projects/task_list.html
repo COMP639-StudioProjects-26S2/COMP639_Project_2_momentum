@@ -31,13 +31,15 @@
     {% if tasks %}
       <div class="table-responsive">
         <table class="table table-striped align-middle mb-0">
-          <thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Due date</th></tr></thead>
+          <thead><tr><th scope="col">Activity</th><th scope="col">Status</th><th scope="col">Scheduled date</th><th scope="col">Creator</th><th scope="col">Assignee</th></tr></thead>
           <tbody>
             {% for task in tasks %}
               <tr>
                 <td><strong>{{ task.title }}</strong>{% if task.description %}<div class="text-muted small mt-1">{{ task.description }}</div>{% endif %}</td>
-                <td><span class="badge text-bg-{% if task.status == 'completed' %}success{% else %}secondary{% endif %}">{{ task.status|title }}</span></td>
+                <td><span class="badge text-bg-{% if task.status == 'completed' %}success{% else %}secondary{% endif %}">{{ task.status|replace('_', ' ')|title }}</span>{% if task.is_overdue %}<span class="badge text-bg-danger ms-1">Overdue</span>{% endif %}</td>
                 <td>{{ task.due_date.strftime('%d %b %Y') if task.due_date else '—' }}</td>
+                <td>{{ task.creator or '—' }}</td>
+                <td>{{ task.assignee or 'Unassigned' }}</td>
               </tr>
             {% endfor %}
           </tbody>

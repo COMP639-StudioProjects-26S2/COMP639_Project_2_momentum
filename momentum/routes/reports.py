@@ -5,7 +5,17 @@ import io
 from datetime import datetime, timedelta
 
 import psycopg2
-from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from ..db import (
     get_csv_export_data,
@@ -18,6 +28,36 @@ from ..db import (
 
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
+
+
+def effective_subscription_tier(user_id):
+    """Return the database-calculated subscription tier for ``user_id``.
+
+    The database function evaluates the current timestamp, so an expired trial
+    or subscription is treated as Free even when its stored row has not yet
+    been cleaned up by a background expiry job.
+    """
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+        row = cursor.fetchone()
+    return row[0] if row else "free"
+
+
+@bp.get("/custom")
+def custom_reporting():
+    """Provide the Premium-only entry point for the Custom Reporting epic."""
+    if not session.get("user_id"):
+        flash("Please log in to access Custom Reporting.", "danger")
+        return redirect(url_for("auth.login", next=request.path))
+
+    # This check is intentionally on the route rather than only in navigation:
+    # a Free or expired account must not be able to reach this page by URL.
+    tier = effective_subscription_tier(session["user_id"])
+    if tier not in ("trial", "premium"):
+        abort(403)
+
+    return render_template("reports/custom_reporting.html", subscription_tier=tier)
 
 
 @bp.route("/export", methods=["GET", "POST"])

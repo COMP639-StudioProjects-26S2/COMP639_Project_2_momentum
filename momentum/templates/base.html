@@ -74,7 +74,7 @@
 
                 <li class="nav-item dropdown">
                   <button
-                    class="nav-link dropdown-toggle{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet') %} active{% endif %}"
+                    class="nav-link dropdown-toggle{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet', 'reports.custom_reporting') %} active{% endif %}"
                     type="button"
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
@@ -90,6 +90,13 @@
                       <a class="dropdown-item{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.export_timesheet') }}">
                         <span class="dropdown-item-title">My time entries</span>
                         <span class="dropdown-item-description">Preview or download by timestamp</span>
+                      </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'reports.custom_reporting' %} active{% endif %}" href="{{ url_for('reports.custom_reporting') }}">
+                        <span class="dropdown-item-title">Custom reporting</span>
+                        <span class="dropdown-item-description">Trial and Premium plans</span>
                       </a>
                     </li>
                   </ul>

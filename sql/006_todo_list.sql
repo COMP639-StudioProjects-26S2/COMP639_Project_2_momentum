@@ -1,8 +1,8 @@
 -- To-do Lists epic database foundation, PostgreSQL 14+.
--- Run after database_schema.sql, 003_premium_feature.sql, and 004_todo_tasks.sql.
+-- Run after database_schema.sql, 003_premium_feature.sql, and 005_todo_tasks.sql.
 --
 -- This migration is safe to run more than once. It extends the task table
--- introduced by 004, links generated work intervals to normal time entries,
+-- introduced by 005, links generated work intervals to normal time entries,
 -- and stores active and completed task-timing sessions.
 --
 -- Application routes must still enforce the acting user's permissions and
@@ -14,12 +14,12 @@ DO $$
 BEGIN
     IF to_regclass('public.todo_tasks') IS NULL THEN
         RAISE EXCEPTION
-            '005_todo_list.sql requires 004_todo_tasks.sql to be run first';
+            '006_todo_list.sql requires 005_todo_tasks.sql to be run first';
     END IF;
 END;
 $$;
 
--- Story 1 requires both Activity and Description. Earlier versions of 004
+-- Story 1 requires both Activity and Description. Earlier versions of 005
 -- allowed a null description, so preserve any such draft rows with the task
 -- title before enforcing the final rule.
 UPDATE todo_tasks
@@ -29,7 +29,7 @@ WHERE description IS NULL OR btrim(description) = '';
 ALTER TABLE todo_tasks
     ALTER COLUMN description SET NOT NULL;
 
--- Normalise any rows created by an earlier 004 before adding the final state
+-- Normalise any rows created by an earlier 005 before adding the final state
 -- constraint. A completed task must have a completion timestamp; every other
 -- task must not have one.
 UPDATE todo_tasks

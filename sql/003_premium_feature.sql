@@ -445,7 +445,7 @@ BEGIN
     WHERE project_id = NEW.project_id AND status = 'pending'
       AND LOWER(invited_email) <> LOWER(member_email);
     IF other_count + pending_count >= 5 THEN
-        RAISE EXCEPTION 'Free project owners may have at most five other members';
+        RAISE EXCEPTION 'You have reached the Free plan limit of five other project members. Remove a member or cancel a pending invitation before adding another one, or use a Trial/Premium plan.';
     END IF;
     RETURN NEW;
 END;
@@ -488,7 +488,7 @@ BEGIN
     SELECT COUNT(*) INTO pending_count FROM project_member_invitations
     WHERE project_id = NEW.project_id AND status = 'pending';
     IF other_count + pending_count >= 5 THEN
-        RAISE EXCEPTION 'Free project owners may have at most five other members';
+        RAISE EXCEPTION 'You have reached the Free plan limit of five other project members. Remove a member or cancel a pending invitation before adding another one, or use a Trial/Premium plan.';
     END IF;
     RETURN NEW;
 END;

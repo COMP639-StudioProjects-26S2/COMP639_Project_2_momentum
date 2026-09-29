@@ -32,7 +32,11 @@ from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 # Group all project-related routes under the /projects URL prefix.
 bp = Blueprint("projects", __name__, url_prefix="/projects")
 LOCAL_TIME_ZONE = ZoneInfo("Pacific/Auckland")
-FREE_MEMBER_LIMIT_MESSAGE = "Free project owners may have at most five other members"
+FREE_MEMBER_LIMIT_MESSAGE = (
+    "You have reached the Free plan limit of five other project members. "
+    "Remove a member or cancel a pending invitation before adding another one, "
+    "or use a Trial/Premium plan."
+)
 
 
 def member_limit_error_message(error):

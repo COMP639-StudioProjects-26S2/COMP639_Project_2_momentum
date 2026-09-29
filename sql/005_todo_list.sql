@@ -1,25 +1,37 @@
 -- To-do Lists epic database foundation, PostgreSQL 14+.
--- Run after database_schema.sql, 003_premium_feature.sql, and 005_todo_tasks.sql.
+-- Run after database_schema.sql and migrations 001 through 004.
 --
--- This migration is safe to run more than once. It extends the task table
--- introduced by 005, links generated work intervals to normal time entries,
--- and stores active and completed task-timing sessions.
+-- This migration is safe to run more than once. It creates or extends the task
+-- table, links generated work intervals to normal time entries, and stores
+-- active and completed task-timing sessions. 004_gamification.sql is separate
+-- and may be applied before or after this migration.
 --
 -- Application routes must still enforce the acting user's permissions and
 -- perform pause/complete operations in one transaction.
 
 BEGIN;
 
-DO $$
-BEGIN
-    IF to_regclass('public.todo_tasks') IS NULL THEN
-        RAISE EXCEPTION
-            '006_todo_list.sql requires 005_todo_tasks.sql to be run first';
-    END IF;
-END;
-$$;
+-- Existing databases created before the To-do epic do not have this table.
+-- Fresh databases may already have it through database_schema.sql.
+CREATE TABLE IF NOT EXISTS todo_tasks (
+    task_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    created_by_user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    assigned_to_user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    title VARCHAR(150) NOT NULL,
+    description TEXT,
+    due_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    completed_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT todo_tasks_title_not_blank CHECK (btrim(title) <> ''),
+    CONSTRAINT todo_tasks_status_valid
+        CHECK (status IN ('pending', 'in_progress', 'completed'))
+);
 
--- Story 1 requires both Activity and Description. Earlier versions of 005
+-- Story 1 requires both Activity and Description. Earlier task-table versions
 -- allowed a null description, so preserve any such draft rows with the task
 -- title before enforcing the final rule.
 UPDATE todo_tasks
@@ -29,7 +41,7 @@ WHERE description IS NULL OR btrim(description) = '';
 ALTER TABLE todo_tasks
     ALTER COLUMN description SET NOT NULL;
 
--- Normalise any rows created by an earlier 005 before adding the final state
+-- Normalise any rows created by an earlier 004 before adding the final state
 -- constraint. A completed task must have a completion timestamp; every other
 -- task must not have one.
 UPDATE todo_tasks
@@ -75,6 +87,11 @@ CREATE INDEX IF NOT EXISTS todo_tasks_project_status_due_index
 CREATE INDEX IF NOT EXISTS todo_tasks_assignee_status_due_index
     ON todo_tasks (assigned_to_user_id, status, due_date, task_id)
     WHERE deleted_at IS NULL AND assigned_to_user_id IS NOT NULL;
+
+DROP TRIGGER IF EXISTS todo_tasks_set_updated_at ON todo_tasks;
+CREATE TRIGGER todo_tasks_set_updated_at
+BEFORE UPDATE ON todo_tasks
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A task creator must be an Owner or Collaborator when the task is created.
 -- An assignee must also be a current Owner or Collaborator; Viewers cannot be

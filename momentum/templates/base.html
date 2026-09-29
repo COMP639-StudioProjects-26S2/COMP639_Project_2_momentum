@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   </head>
   {% set current_endpoint = request.endpoint or '' %}
+  {% from "subscription/_tier_icon.html" import tier_icon %}
   {% set immersive_endpoints = ('home', 'auth.login') %}
   <body class="{% if current_endpoint in immersive_endpoints %}immersive-page{% else %}site-page{% endif %}">
     {% if current_endpoint not in immersive_endpoints %}
@@ -111,12 +112,20 @@
 
                 <li class="nav-item">
                   <a
-                    class="premium-nav-cta{% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %} active{% endif %}"
+                    class="nav-link{% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') or current_endpoint.startswith('subscription_management.') %} active{% endif %}"
                     href="{{ url_for('subscription_plans.plans') }}"
-                    {% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') %}aria-current="page"{% endif %}
-                  ><span class="premium-nav-spark" aria-hidden="true">&#10022;</span>Premium</a>
+                    {% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') or current_endpoint.startswith('subscription_management.') %}aria-current="page"{% endif %}
+                  >Pricing</a>
                 </li>
 
+
+                {% set nav_subscription_status = session.get('subscription_status', 'free') %}
+                <li class="nav-item subscription-tier-nav" aria-label="Account plan: {{ nav_subscription_status | title }}">
+                  <span class="subscription-tier-indicator subscription-tier-{{ nav_subscription_status }}">
+                    {{ tier_icon(nav_subscription_status) }}
+                    <span>{{ nav_subscription_status | title }}</span>
+                  </span>
+                </li>
                 <li class="nav-item dropdown account-menu ms-lg-2">
                   <button
                     class="nav-link dropdown-toggle account-trigger"
@@ -139,6 +148,7 @@
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_management.') %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_payments.') %} active{% endif %}" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single" href="{{ url_for('auth.logout') }}">Log out</a></li>

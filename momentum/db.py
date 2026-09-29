@@ -4,6 +4,7 @@ The project intentionally uses parameterised SQL rather than an ORM.
 """
 
 import os
+from datetime import date
 
 import psycopg2
 from flask import g
@@ -26,6 +27,46 @@ def close_db(_error=None):
     connection = g.pop("db", None)
     if connection is not None:
         connection.close()
+
+
+def validate_export_request(start_date, end_date):
+    """Validate dates before sending an export request to PostgreSQL."""
+    try:
+        start = start_date if isinstance(start_date, date) else date.fromisoformat(start_date)
+        end = end_date if isinstance(end_date, date) else date.fromisoformat(end_date)
+    except (TypeError, ValueError):
+        return "Select a valid start and end date."
+
+    if end < start:
+        return "End date cannot be earlier than the start date."
+
+    return None
+
+
+def assert_export_allowed(connection, user_id, project_ids, start_date, end_date):
+    """Run the database-backed export guard using the current connection.
+
+    The guard evaluates membership and subscription tier when the request is
+    processed, so a stale page or crafted POST cannot bypass the Free limit.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT assert_export_allowed(%s, %s, %s, %s)",
+            (user_id, project_ids, start_date, end_date),
+        )
+
+
+def export_error_message(error):
+    """Return only the intentional SQL-guard messages to an end user."""
+    message = getattr(getattr(error, "diag", None), "message_primary", None)
+    if message in {
+        "Select a valid export date range",
+        "Select at least one project to export",
+        "Export includes a project the user cannot export",
+        "Free accounts may export one project and at most 31 days",
+    }:
+        return message
+    return "Unable to validate this export. Please try again."
 
 
 def get_exportable_projects(user_id):
@@ -71,6 +112,7 @@ def get_csv_export_data(user_id, start_date, end_date, project_ids):
     Calculates duration and JOINs project_members to get the user's specific role.
     """
     connection = get_db()
+    assert_export_allowed(connection, user_id, project_ids, start_date, end_date)
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT 

@@ -30,6 +30,9 @@ def validate_task_form(source):
     elif len(form["title"]) > 150:
         errors.append("Task title must be 150 characters or fewer.")
 
+    if not form["description"]:
+        errors.append("Enter a task description.")
+
     if form["due_date"]:
         try:
             date.fromisoformat(form["due_date"])

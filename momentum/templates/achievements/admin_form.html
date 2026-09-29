@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% set editing = achievement is not none %}
+{% block title %}{{ "Edit" if editing else "Create" }} achievement | Momentum{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <a href="{{ url_for('achievement_definitions.index') }}" class="text-decoration-none">&larr; Achievement definitions</a>
+</div>
+
+<section class="app-panel app-panel-wide mb-5" aria-labelledby="achievement-form-heading">
+  <p class="time-page-eyebrow mb-2">Administration</p>
+  <h1 id="achievement-form-heading" class="mb-2">{{ "Edit achievement" if editing else "Create achievement" }}</h1>
+  <p class="text-muted mb-4">Define the display details and the event threshold that will award this achievement.</p>
+
+  {% if errors %}
+    <div class="alert alert-danger" role="alert">
+      <p class="fw-semibold mb-2">Please correct the following:</p>
+      <ul class="mb-0">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    <div class="row g-4">
+      <div class="col-md-7">
+        <label class="form-label" for="name">Name</label>
+        <input class="form-control" id="name" name="name" maxlength="120" required value="{{ form.get('name', '') }}">
+      </div>
+      <div class="col-md-5">
+        <label class="form-label" for="points">Points</label>
+        <input class="form-control" id="points" name="points" type="number" min="0" step="1" value="{{ form.get('points', 0) }}">
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="description">Description</label>
+        <textarea class="form-control" id="description" name="description" rows="3" required>{{ form.get('description', '') }}</textarea>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="icon_path">Icon path or URL</label>
+        <input class="form-control" id="icon_path" name="icon_path" maxlength="500" required value="{{ form.get('icon_path', '') }}" aria-describedby="icon-help">
+        <div class="form-text" id="icon-help">Prefer a checked-in asset such as /static/images/achievements/folder-check.svg so the icon works offline.</div>
+      </div>
+      <div class="col-md-7">
+        <label class="form-label" for="trigger_type">Metric</label>
+        <select class="form-select" id="trigger_type" name="trigger_type" required aria-describedby="trigger-help">
+          <option value="">Select a metric</option>
+          {% for metric_key, metric_label in achievement_metrics.items() %}
+            <option value="{{ metric_key }}" {% if form.get('trigger_type') == metric_key %}selected{% endif %}>{{ metric_label }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text" id="trigger-help">Choose what Momentum will measure. You can reuse a metric with different targets.</div>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label" for="target_value">Target</label>
+        <input class="form-control" id="target_value" name="target_value" type="number" min="0.01" step="0.01" required value="{{ form.get('target_value', '') }}" aria-describedby="target-help">
+        <div class="form-text" id="target-help">The positive value required to unlock the achievement.</div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-column flex-sm-row gap-2 mt-4">
+      <button class="btn btn-primary" type="submit">{{ "Save changes" if editing else "Create achievement" }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('achievement_definitions.index') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

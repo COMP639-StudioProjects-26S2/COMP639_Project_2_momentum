@@ -32,7 +32,11 @@ class FreeMemberLimitTests(unittest.TestCase):
             patch("momentum.routes.projects.get_db", return_value=connection),
             patch(
                 "momentum.routes.projects.member_limit_error_message",
-                return_value="Free project owners may have at most five other members",
+                return_value=(
+                    "You have reached the Free plan limit of five other project "
+                    "members. Remove a member or cancel a pending invitation before "
+                    "adding another one, or use a Trial/Premium plan."
+                ),
             ),
         ):
             response = self.client.post(
@@ -42,7 +46,7 @@ class FreeMemberLimitTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertIn(
-            b"Free project owners may have at most five other members",
+            b"You have reached the Free plan limit of five other project members.",
             response.data,
         )
         connection.rollback.assert_called_once()

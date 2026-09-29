@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Free Trial Active | Momentum{% endblock %}
+{% block content %}
+<section class="trial-page" aria-labelledby="trial-success-title">
+  <div class="trial-panel trial-panel-success">
+    <div class="trial-panel-body text-center">
+      <div class="display-4 text-success mb-3" aria-hidden="true">✓</div>
+      <span class="badge rounded-pill text-bg-success mb-3">Trial active</span>
+      <h1 class="display-6 fw-bold" id="trial-success-title">Welcome to Premium</h1>
+      <p class="lead text-muted">Your one-month Free Trial has started. All Premium features are ready to use.</p>
+
+      <div class="trial-dates text-start my-4">
+        <div class="trial-date-card">
+          <span>Trial starts</span>
+          <strong>{{ state.trial_started_at.strftime('%d %b %Y, %H:%M') }}</strong>
+        </div>
+        <div class="trial-date-card">
+          <span>Trial expires</span>
+          <strong>{{ state.trial_ends_at.strftime('%d %b %Y, %H:%M') }}</strong>
+        </div>
+      </div>
+
+      <p class="small text-muted">After the expiry time, your account automatically returns to Free.</p>
+      <a class="btn btn-success btn-lg w-100" href="{{ url_for('projects.project_list') }}">Start using Premium</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

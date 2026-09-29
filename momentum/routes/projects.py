@@ -23,7 +23,8 @@ from flask import (
     url_for,
 )
 
-from ..db import get_db
+from ..db import assert_export_allowed, export_error_message, get_db, validate_export_request
+from ..achievements import award_achievements
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 
@@ -31,7 +32,11 @@ from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 # Group all project-related routes under the /projects URL prefix.
 bp = Blueprint("projects", __name__, url_prefix="/projects")
 LOCAL_TIME_ZONE = ZoneInfo("Pacific/Auckland")
-FREE_MEMBER_LIMIT_MESSAGE = "Free project owners may have at most five other members"
+FREE_MEMBER_LIMIT_MESSAGE = (
+    "You have reached the Free plan limit of five other project members. "
+    "Remove a member or cancel a pending invitation before adding another one, "
+    "or use a Trial/Premium plan."
+)
 
 
 def member_limit_error_message(error):
@@ -450,6 +455,44 @@ def export_project_entries(project_id):
             )
 
         if errors:
+            return (
+                render_template(
+                    "projects/export.html",
+                    project=project,
+                    form=form,
+                    errors=errors,
+                    preview_entries=None,
+                ),
+                400,
+            )
+
+        validation_error = validate_export_request(
+            start_timestamp.date(), end_timestamp.date()
+        )
+        if validation_error:
+            errors.append(validation_error)
+            return (
+                render_template(
+                    "projects/export.html",
+                    project=project,
+                    form=form,
+                    errors=errors,
+                    preview_entries=None,
+                ),
+                400,
+            )
+
+        try:
+            assert_export_allowed(
+                connection,
+                session["user_id"],
+                [project_id],
+                start_timestamp.date(),
+                end_timestamp.date(),
+            )
+        except psycopg2.Error as error:
+            connection.rollback()
+            errors.append(export_error_message(error))
             return (
                 render_template(
                     "projects/export.html",
@@ -1070,6 +1113,12 @@ def transfer_project_ownership(project_id):
                     (project_id, target_user_id),
                 )
 
+        award_achievements(
+            connection,
+            target_user_id,
+            "owned_projects",
+            project_id=project_id,
+        )
         connection.commit()
     except Exception:
         connection.rollback()
@@ -1269,6 +1318,13 @@ def create():
                 (project_id, user_id),
             )
 
+        newly_unlocked = award_achievements(
+            connection,
+            user_id,
+            "owned_projects",
+            project_id=project_id,
+        )
+
         # Save both inserts together as one database transaction.
         connection.commit()
     except Exception as exc:
@@ -1288,6 +1344,12 @@ def create():
         raise
 
     flash("Project created successfully.", "success")
+    for achievement in newly_unlocked:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
 
     # The shared project-list story will provide this page.
     return redirect("/projects")

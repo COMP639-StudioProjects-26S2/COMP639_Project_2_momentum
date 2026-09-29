@@ -50,6 +50,13 @@ def _project_for_task(cursor, project_id):
     return project
 
 
+def _can_create_tasks(cursor, user_id):
+    """Return whether the user has an active Trial or Premium entitlement."""
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    row = cursor.fetchone()
+    return bool(row and row[0] in {"trial", "premium"})
+
+
 @bp.get("/projects/<int:project_id>/tasks")
 @login_required
 def task_list(project_id):
@@ -98,6 +105,15 @@ def create_task(project_id):
     if project["is_archived"]:
         flash("Restore this project before creating a task.", "warning")
         return redirect(url_for("project_tasks.task_list", project_id=project_id))
+
+    with connection.cursor() as cursor:
+        eligible = _can_create_tasks(cursor, session["user_id"])
+    if not eligible:
+        flash(
+            "Task creation is available on Trial and Premium plans. Start a trial or upgrade to create tasks.",
+            "warning",
+        )
+        return redirect(url_for("subscription_plans.plans"))
 
     if request.method == "GET":
         return render_template("projects/create_task.html", project=project, form={}, errors=[])

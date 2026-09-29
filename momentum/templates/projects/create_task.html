@@ -27,8 +27,8 @@
         <input class="form-control" id="title" name="title" maxlength="150" required value="{{ form.get('title', '') }}">
       </div>
       <div class="mb-3">
-        <label class="form-label" for="description">Description <span aria-label="optional">(optional)</span></label>
-        <textarea class="form-control" id="description" name="description" rows="4">{{ form.get('description', '') }}</textarea>
+        <label class="form-label" for="description">Description</label>
+        <textarea class="form-control" id="description" name="description" rows="4" required>{{ form.get('description', '') }}</textarea>
       </div>
       <div class="mb-4">
         <label class="form-label" for="due_date">Due date <span aria-label="optional">(optional)</span></label>

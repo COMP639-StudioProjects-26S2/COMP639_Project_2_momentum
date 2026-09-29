@@ -5,11 +5,6 @@
     {% if request.endpoint == 'projects.view_project' %}aria-current="page"{% endif %}
   >Time entries</a>
   <a
-    class="view-tab{% if request.endpoint and request.endpoint.startswith('task_work_sessions.') %} active{% endif %}"
-    href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}"
-    {% if request.endpoint and request.endpoint.startswith('task_work_sessions.') %}aria-current="page"{% endif %}
-  >Task work</a>
-  <a
     class="view-tab{% if request.endpoint == 'projects.shared_timeline' %} active{% endif %}"
     href="{{ url_for('projects.shared_timeline', project_id=project.project_id) }}"
     {% if request.endpoint == 'projects.shared_timeline' %}aria-current="page"{% endif %}

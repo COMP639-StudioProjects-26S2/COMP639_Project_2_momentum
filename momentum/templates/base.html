@@ -37,9 +37,9 @@
               <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
                 <li class="nav-item">
                   <a
-                    class="nav-link{% if (current_endpoint.startswith('projects.') or current_endpoint.startswith('task_work_sessions.')) %} active{% endif %}"
+                    class="nav-link{% if current_endpoint.startswith('projects.') %} active{% endif %}"
                     href="{{ url_for('projects.project_list') }}"
-                    {% if (current_endpoint.startswith('projects.') or current_endpoint.startswith('task_work_sessions.')) %}aria-current="page"{% endif %}
+                    {% if current_endpoint.startswith('projects.') %}aria-current="page"{% endif %}
                   >Projects</a>
                 </li>
 

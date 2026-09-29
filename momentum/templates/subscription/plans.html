@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+
+{% block title %}Plans and pricing | Momentum{% endblock %}
+
+{% block content %}
+<style>
+  .plan-card {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+
+  .plan-card:hover,
+  .plan-card:focus-within {
+    transform: translateY(-0.3rem);
+    box-shadow: 0 1rem 2rem rgba(13, 110, 253, 0.14) !important;
+  }
+
+  .comparison-card {
+    overflow: hidden;
+    border: 1px solid #e4e7ec !important;
+    background: #fff;
+    font-family: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+  }
+
+  .comparison-title {
+    color: #172033;
+    font-size: 1.45rem;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  .comparison-table {
+    min-width: 52rem;
+    overflow: hidden;
+    border: 1px solid #d0d5dd;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 0.75rem;
+    color: #344054;
+    font-size: 0.93rem;
+    line-height: 1.45;
+  }
+
+  .comparison-table > :not(caption) > * > * {
+    padding: 0.9rem 1rem;
+    border: 0;
+    border-right: 1px solid #e4e7ec;
+    border-bottom: 1px solid #e4e7ec;
+    vertical-align: middle;
+  }
+
+  .comparison-table tr > *:last-child {
+    border-right: 0;
+  }
+
+  .comparison-table tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  .comparison-table thead th {
+    background: #f8fafc;
+    color: #475467;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .comparison-table .free-heading,
+  .comparison-table .trial-heading {
+    background: #fff;
+    color: #344054;
+  }
+
+  .comparison-table .premium-heading {
+    background: linear-gradient(135deg, #0d6efd, #174ea6);
+    color: #fff;
+  }
+
+  .plan-column-title {
+    display: block;
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-transform: none;
+  }
+
+  .plan-column-subtitle {
+    display: block;
+    margin-top: 0.18rem;
+    color: #667085;
+    font-size: 0.78rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-transform: none;
+  }
+
+  .premium-heading .plan-column-subtitle {
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  .comparison-table tbody th {
+    width: 26%;
+    background: #fcfcfd;
+    color: #101828;
+    font-size: 0.93rem;
+    font-weight: 600;
+  }
+
+  .comparison-table tbody td {
+    color: #344054;
+    font-size: 0.92rem;
+    font-weight: 400;
+  }
+
+  .comparison-table tbody td:nth-child(4) {
+    background: #f5f9ff;
+  }
+
+  .comparison-table tbody tr:hover > * {
+    background-color: #f8fbff;
+  }
+
+  .comparison-table tbody tr:hover > td:nth-child(4) {
+    background-color: #edf5ff;
+  }
+
+  .free-limit,
+  .trial-access {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #344054;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.005em;
+  }
+
+  .premium-unlimited {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.28rem 0.55rem;
+    border: 1px solid #b8d4ff;
+    border-radius: 0.5rem;
+    background: #eaf2ff;
+    box-shadow: none;
+    color: #0b57d0;
+    font-weight: 600;
+    cursor: help;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .premium-unlimited:hover,
+  .premium-unlimited:focus {
+    border-color: #86b7fe;
+    background: #dceaff;
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plan-card,
+    .premium-unlimited {
+      transition: none;
+    }
+  }
+</style>
+<section class="py-3" aria-labelledby="plans-title">
+  <header class="text-center mx-auto mb-4" style="max-width: 42rem;">
+    <span class="badge rounded-pill text-bg-primary mb-2">Plans and pricing</span>
+    <h1 id="plans-title" class="display-6 fw-bold mb-2">Choose your Momentum plan</h1>
+    <p class="text-muted mb-0">Simple options for every stage of your work.</p>
+  </header>
+
+  {% if not logged_in %}
+    <div class="alert alert-info d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4" role="alert">
+      <span><strong>Want to continue?</strong> Log in or create an account.</span>
+      <span class="d-flex gap-2 flex-shrink-0">
+        <a class="btn btn-primary btn-sm" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in</a>
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('auth.register') }}">Register</a>
+      </span>
+    </div>
+  {% endif %}
+
+  <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 mb-4">
+    <div class="col">
+      <article class="card plan-card h-100 border-0 shadow-sm rounded-4">
+        <div class="card-body d-flex flex-column p-4">
+          <div class="mb-3">
+            <h2 class="h4 mb-1">Free Trial</h2>
+            <span class="text-muted">1 month</span>
+          </div>
+          <p class="display-6 fw-bold mb-1">NZ $0</p>
+          <p class="text-muted mb-4">Full Premium access for one month.</p>
+          {% if logged_in %}
+            <form class="mt-auto" method="post" action="{{ url_for('subscription_plans.select_plan') }}">
+              <input type="hidden" name="plan_code" value="free_trial">
+              <button class="btn btn-outline-primary w-100" type="submit">Choose Free Trial</button>
+            </form>
+          {% else %}
+            <a class="btn btn-outline-primary w-100 mt-auto" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in to choose</a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+
+    {% for plan in plans %}
+      <div class="col">
+        <article class="card plan-card h-100 border-0 shadow-sm rounded-4">
+          <div class="card-body d-flex flex-column p-4">
+            <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+              <div>
+                <h2 class="h4 mb-1">{{ plan.plan_code | title }}</h2>
+                <span class="text-muted">{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</span>
+              </div>
+              {% if plan.discount_percent %}
+                <span class="badge text-bg-success">{{ "%.0f" | format(plan.discount_percent) }}% discount</span>
+              {% endif %}
+            </div>
+
+            <p class="display-6 fw-bold mb-1">NZ ${{ "%.2f" | format(plan.price_including_gst) }}</p>
+            <p class="small text-muted mb-4">NZ ${{ "%.2f" | format(plan.price_excluding_gst) }} excluding GST</p>
+
+            {% if logged_in %}
+              <form class="mt-auto" method="post" action="{{ url_for('subscription_plans.select_plan') }}">
+                <input type="hidden" name="plan_code" value="{{ plan.plan_code }}">
+                <button class="btn btn-primary w-100" type="submit">Choose {{ plan.plan_code | title }}</button>
+              </form>
+            {% else %}
+              <a class="btn btn-primary w-100 mt-auto" href="{{ url_for('auth.login', next=url_for('subscription_plans.plans')) }}">Log in to choose</a>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+    {% endfor %}
+  </div>
+
+  <section class="card comparison-card border-0 shadow-sm rounded-4 mb-3" aria-labelledby="comparison-title">
+    <div class="card-body p-4">
+      <h2 id="comparison-title" class="comparison-title mb-3">Compare plans</h2>
+      <div class="table-responsive">
+        <table class="table comparison-table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th class="free-heading" scope="col">
+                <span class="plan-column-title">Free</span>
+                <span class="plan-column-subtitle">Standard access</span>
+              </th>
+              <th class="trial-heading" scope="col">
+                <span class="plan-column-title">Free Trial</span>
+                <span class="plan-column-subtitle">One month</span>
+              </th>
+              <th class="premium-heading" scope="col">
+                <span class="plan-column-title">Premium</span>
+                <span class="plan-column-subtitle">Full access</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Active projects</th>
+              <td><span class="free-limit">Up to 5</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Included with an active Premium subscription">Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Members per project</th>
+              <td><span class="free-limit">Up to 5 others</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Included with an active Premium subscription">Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Exports</th>
+              <td><span class="free-limit">1 project, up to 31 days</span></td>
+              <td><span class="trial-access">Unlimited</span></td>
+              <td><span class="premium-unlimited" tabindex="0" data-bs-toggle="tooltip" title="Export multiple projects across any date range">Unlimited</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Premium features</th>
+              <td>Not included</td>
+              <td>All included</td>
+              <td><strong>All included</strong></td>
+            </tr>
+            <tr>
+              <th scope="row">Access period</th>
+              <td>Ongoing</td>
+              <td>One calendar month</td>
+              <td>Selected subscription period</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <p class="small text-muted text-center mb-0">
+    New Zealand billing addresses include 15% GST. Other countries use the GST-exclusive price.
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
+    new bootstrap.Tooltip(element);
+  });
+</script>
+{% endblock %}

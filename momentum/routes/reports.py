@@ -4,12 +4,15 @@ import csv
 import io
 from datetime import datetime, timedelta
 
+import psycopg2
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
 from ..db import (
     get_csv_export_data,
     get_db,
     get_exportable_projects,
+    export_error_message,
+    validate_export_request,
     verify_user_projects,
 )
 
@@ -52,7 +55,16 @@ def export_timesheet():
             )
             return redirect(url_for("reports.export_timesheet"))
 
-        entries = get_csv_export_data(user_id, start_date, end_date, project_ids)
+        validation_error = validate_export_request(start_date, end_date)
+        if validation_error:
+            flash(validation_error, "danger")
+            return redirect(url_for("reports.export_timesheet"))
+
+        try:
+            entries = get_csv_export_data(user_id, start_date, end_date, project_ids)
+        except psycopg2.Error as error:
+            flash(export_error_message(error), "danger")
+            return redirect(url_for("reports.export_timesheet"))
 
         if request.form.get("action") == "preview":
             return render_template(

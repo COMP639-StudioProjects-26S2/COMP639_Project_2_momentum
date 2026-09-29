@@ -107,6 +107,9 @@ class SubscriptionTrialTests(unittest.TestCase):
         self.assertNotIn("INSERT", query.upper())
         connection.commit.assert_called_once()
         connection.rollback.assert_not_called()
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["subscription_status"], "trial")
+            self.assertEqual(session["subscription_expires_at"], END.isoformat())
 
     def test_resubmission_uses_the_same_idempotent_database_operation(self):
         connection = MagicMock()

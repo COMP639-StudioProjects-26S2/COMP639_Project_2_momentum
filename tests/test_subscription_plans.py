@@ -137,7 +137,7 @@ class SubscriptionPlansTests(unittest.TestCase):
             )
         self.assertEqual(unavailable.headers["Location"], "/subscription/plans")
 
-    def test_premium_navigation_opens_the_plans_page(self):
+    def test_pricing_navigation_opens_the_plans_page(self):
         self.sign_in()
         connection, _ = self.connection_with_plans()
         with patch(
@@ -147,7 +147,7 @@ class SubscriptionPlansTests(unittest.TestCase):
             response = self.client.get("/subscription/plans")
 
         self.assertIn(b'href="/subscription/plans"', response.data)
-        self.assertIn(b">Premium</a>", response.data)
+        self.assertIn(b">Pricing</a>", response.data)
 
     def test_selected_plan_is_preselected_on_purchase_page(self):
         self.sign_in()

@@ -74,7 +74,10 @@ class CreateProjectTaskTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], f"/projects/{self.project_id}/tasks")
+        self.assertEqual(
+            response.headers["Location"],
+            f"/projects/{self.project_id}/task-work",
+        )
         connection.commit.assert_called_once()
         insert_query, insert_values = cursor.execute.call_args.args
         self.assertIn("INSERT INTO todo_tasks", insert_query)

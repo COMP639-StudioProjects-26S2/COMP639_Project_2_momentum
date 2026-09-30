@@ -164,4 +164,6 @@ def create_task(project_id):
     connection.commit()
 
     flash("Task created successfully.", "success")
-    return redirect(url_for("project_tasks.task_list", project_id=project_id))
+    return redirect(
+        url_for("task_work_sessions.task_work", project_id=project_id)
+    )

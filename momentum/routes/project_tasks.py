@@ -60,10 +60,19 @@ def _can_create_tasks(cursor, user_id):
 @bp.get("/projects/<int:project_id>/tasks")
 @login_required
 def task_list(project_id):
-    """Show tasks to every current project member."""
+    """Show Task work, or its plan gate, to every current project member."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
+        task_feature_locked = not _can_create_tasks(cursor, session["user_id"])
+        if task_feature_locked:
+            return render_template(
+                "projects/task_list.html",
+                project=project,
+                tasks=[],
+                task_feature_locked=True,
+            )
+
         cursor.execute(
             """
             SELECT task_id, title, description, status, due_date, created_at
@@ -88,7 +97,12 @@ def task_list(project_id):
             for row in cursor.fetchall()
         ]
 
-    return render_template("projects/task_list.html", project=project, tasks=tasks)
+    return render_template(
+        "projects/task_list.html",
+        project=project,
+        tasks=tasks,
+        task_feature_locked=False,
+    )
 
 
 @bp.route("/projects/<int:project_id>/tasks/new", methods=("GET", "POST"))
@@ -110,10 +124,10 @@ def create_task(project_id):
         eligible = _can_create_tasks(cursor, session["user_id"])
     if not eligible:
         flash(
-            "Task creation is available on Trial and Premium plans. Start a trial or upgrade to create tasks.",
+            "Task work is available on Trial and Premium plans. Start a trial or upgrade to create tasks.",
             "warning",
         )
-        return redirect(url_for("subscription_plans.plans"))
+        return redirect(url_for("project_tasks.task_list", project_id=project_id))
 
     if request.method == "GET":
         return render_template("projects/create_task.html", project=project, form={}, errors=[])

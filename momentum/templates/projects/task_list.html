@@ -7,7 +7,7 @@
     <ol class="breadcrumb mb-0">
       <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
       <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">{{ project.name }}</a></li>
-      <li class="breadcrumb-item active" aria-current="page">Task work</li>
+      <li class="breadcrumb-item active" aria-current="page">Tasks</li>
     </ol>
   </nav>
 
@@ -17,14 +17,14 @@
     {% if task_feature_locked %}
       <div class="text-center py-4 py-md-5">
         <p class="fs-1 mb-3" aria-hidden="true">🔒</p>
-        <h1 class="mb-2">Task work is locked</h1>
-        <p class="text-muted mx-auto mb-4" style="max-width: 38rem;">Free accounts cannot use Task work. Start a Trial or upgrade to Premium to create, assign, and track tasks for {{ project.name }}.</p>
+        <h1 class="mb-2">Tasks are locked</h1>
+        <p class="text-muted mx-auto mb-4" style="max-width: 38rem;">Free accounts cannot use Tasks. Start a Trial or upgrade to Premium to create, assign, and track tasks for {{ project.name }}.</p>
         <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
       </div>
     {% else %}
       <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
         <div>
-          <h1 class="mb-1">Task work</h1>
+          <h1 class="mb-1">Tasks</h1>
           <p class="text-muted mb-0">Plan and track work for {{ project.name }}.</p>
         </div>
         {% if project.current_user_role in ['owner', 'collaborator'] and not project.is_archived %}

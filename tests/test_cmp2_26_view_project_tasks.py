@@ -52,6 +52,8 @@ class ViewProjectTasksTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Activity", response.data)
         self.assertIn(b"Scheduled date", response.data)
+        self.assertIn(b">Tasks</a>", response.data)
+        self.assertNotIn(b">Task work</a>", response.data)
         self.assertIn(b"Review draft", response.data)
         self.assertIn(b"Check the introduction", response.data)
         self.assertIn(b"michelle", response.data)

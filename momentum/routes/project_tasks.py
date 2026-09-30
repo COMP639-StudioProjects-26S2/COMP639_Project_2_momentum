@@ -71,7 +71,7 @@ def _can_create_tasks(cursor, user_id):
 @bp.get("/projects/<int:project_id>/tasks")
 @login_required
 def task_list(project_id):
-    """Show Task work, or its plan gate, to every current project member."""
+    """Show Tasks, including overdue work, to every current project member."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)

@@ -41,7 +41,7 @@ class SelectCustomExportDataTests(unittest.TestCase):
         with patch("momentum.routes.reports.get_db", return_value=connection):
             response = self.client.post(
                 "/reports/custom",
-                data={"project_ids": ["1"], "start_date": "2026-10-03", "end_date": "2026-10-02"},
+                data={"project_ids": ["1"], "start_date": "2026-10-03", "end_date": "2026-10-02", "fields": ["project"]},
             )
 
         self.assertEqual(response.status_code, 400)
@@ -55,7 +55,7 @@ class SelectCustomExportDataTests(unittest.TestCase):
         with patch("momentum.routes.reports.get_db", return_value=connection):
             response = self.client.post(
                 "/reports/custom",
-                data={"project_ids": ["999"], "start_date": "2026-10-01", "end_date": "2026-10-02"},
+                data={"project_ids": ["999"], "start_date": "2026-10-01", "end_date": "2026-10-02", "fields": ["project"]},
             )
 
         self.assertEqual(response.status_code, 400)
@@ -67,19 +67,19 @@ class SelectCustomExportDataTests(unittest.TestCase):
         cursor.fetchone.side_effect = [("premium",), (2,)]
         cursor.fetchall.side_effect = [
             [(1, "Alpha", False), (2, "Beta", True)],
-            [("2026-10-01 09:00:00", "2026-10-01 10:30:00", "Alpha", "Review", "Ready", "1.50")],
+            [("Alpha", "reporter", "2026-10-01 09:00:00", "2026-10-01 10:30:00", "Review", "Ready", "1.50")],
         ]
         with patch("momentum.routes.reports.get_db", return_value=connection):
             response = self.client.post(
                 "/reports/custom",
-                data={"project_ids": ["1", "2"], "start_date": "2026-10-01", "end_date": "2026-10-02", "action": "download"},
+                data={"project_ids": ["1", "2"], "start_date": "2026-10-01", "end_date": "2026-10-02", "fields": ["project", "activity"], "action": "download"},
             )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "text/csv")
         rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
-        self.assertEqual(rows[0], ["Start Timestamp", "End Timestamp", "Project Name", "Activity", "Description", "Duration"])
-        self.assertEqual(rows[1][2:4], ["Alpha", "Review"])
+        self.assertEqual(rows[0], ["Project", "Activity"])
+        self.assertEqual(rows[1], ["Alpha", "Review"])
         query, params = cursor.execute.call_args_list[-1].args
         self.assertIn("te.project_id = ANY(%s)", query)
         self.assertEqual(params[1], [1, 2])
@@ -91,7 +91,7 @@ class SelectCustomExportDataTests(unittest.TestCase):
         with patch("momentum.routes.reports.get_db", return_value=connection):
             response = self.client.post(
                 "/reports/custom",
-                data={"project_ids": ["1"], "start_date": "2026-10-01", "end_date": "2026-10-02", "action": "preview"},
+                data={"project_ids": ["1"], "start_date": "2026-10-01", "end_date": "2026-10-02", "fields": ["project"], "action": "preview"},
             )
 
         self.assertEqual(response.status_code, 200)

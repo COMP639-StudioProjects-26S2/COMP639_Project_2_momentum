@@ -30,6 +30,18 @@ from ..db import (
 bp = Blueprint("reports", __name__, url_prefix="/reports")
 
 
+# Field identifiers, labels and data positions are controlled here rather than
+# accepted from the request.  This keeps both the SQL and output schemas on a
+# small, auditable allowlist.
+CUSTOM_EXPORT_FIELDS = {
+    "project": {"label": "Project", "index": 0},
+    "user": {"label": "User", "index": 1},
+    "start_time": {"label": "Start Time", "index": 2},
+    "end_time": {"label": "End Time", "index": 3},
+    "activity": {"label": "Activity", "index": 4},
+    "description": {"label": "Description", "index": 5},
+    "duration": {"label": "Duration", "index": 6},
+}
 def effective_subscription_tier(user_id):
     """Return the database-calculated subscription tier for ``user_id``.
 
@@ -46,7 +58,7 @@ def effective_subscription_tier(user_id):
 
 @bp.route("/custom", methods=["GET", "POST"])
 def custom_reporting():
-    """Select data and download a detailed, Premium-only custom CSV export."""
+    """Select data and fields for a Premium-only custom CSV export."""
     if not session.get("user_id"):
         flash("Please log in to access Custom Reporting.", "danger")
         return redirect(url_for("auth.login", next=request.path))
@@ -63,7 +75,11 @@ def custom_reporting():
         "start_date": request.form.get("start_date", ""),
         "end_date": request.form.get("end_date", ""),
         "project_ids": request.form.getlist("project_ids"),
+        "fields": request.form.getlist("fields"),
     }
+
+    if request.method == "GET":
+        form_values["fields"] = list(CUSTOM_EXPORT_FIELDS)
 
     if request.method == "POST":
         errors, selected_projects, start_date, end_date = validate_custom_export_form(
@@ -77,11 +93,13 @@ def custom_reporting():
                 form_values=form_values,
                 errors=errors,
                 preview_entries=None,
+                export_fields=CUSTOM_EXPORT_FIELDS,
             ), 400
 
         entries = get_custom_export_data(
             user_id, selected_projects, start_date, end_date
         )
+        selected_fields = selected_custom_export_fields(form_values["fields"])
         if request.form.get("action") == "preview":
             return render_template(
                 "reports/custom_reporting.html",
@@ -90,9 +108,16 @@ def custom_reporting():
                 form_values=form_values,
                 errors=[],
                 preview_entries=entries,
+                export_fields=CUSTOM_EXPORT_FIELDS,
+                selected_fields=selected_fields,
             )
 
-        return custom_csv_response(entries, start_date, end_date)
+        return custom_csv_response(
+            entries,
+            selected_fields,
+            start_date,
+            end_date,
+        )
 
     return render_template(
         "reports/custom_reporting.html",
@@ -101,6 +126,7 @@ def custom_reporting():
         form_values=form_values,
         errors=[],
         preview_entries=None,
+        export_fields=CUSTOM_EXPORT_FIELDS,
     )
 
 
@@ -164,6 +190,12 @@ def validate_custom_export_form(user_id, form_values):
         if end_date < start_date:
             errors.append("End date cannot be earlier than start date.")
 
+    selected_fields = form_values.get("fields", [])
+    if not selected_fields:
+        errors.append("Select at least one field for the custom export.")
+    elif any(field not in CUSTOM_EXPORT_FIELDS for field in selected_fields):
+        errors.append("Choose fields from the available custom export fields.")
+
     return errors, project_ids, start_date, end_date
 
 
@@ -174,15 +206,17 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date):
         cursor.execute(
             """
             SELECT
+                p.name,
+                u.username,
                 to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
                 to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
-                p.name,
                 te.activity,
                 te.description,
                 ROUND((EXTRACT(EPOCH FROM (te.end_timestamp - te.start_timestamp))
-                    / 3600.0)::numeric, 2)
+                    / 3600.0)::numeric, 2)::text
             FROM time_entries AS te
             INNER JOIN projects AS p ON p.project_id = te.project_id
+            INNER JOIN users AS u ON u.user_id = te.user_id
             WHERE te.user_id = %s
               AND te.project_id = ANY(%s)
               AND te.start_timestamp >= %s
@@ -194,14 +228,29 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date):
         return cursor.fetchall()
 
 
-def custom_csv_response(entries, start_date, end_date):
-    """Return detailed selected data in the existing application CSV style."""
+def selected_custom_export_fields(submitted_fields):
+    """Return valid requested fields in the server-defined display order."""
+    submitted = set(submitted_fields)
+    return [field for field in CUSTOM_EXPORT_FIELDS if field in submitted]
+
+
+def custom_export_rows(entries, selected_fields):
+    """Project database rows onto the selected, allowlisted output fields."""
+    return [
+        [row[CUSTOM_EXPORT_FIELDS[field]["index"]] for field in selected_fields]
+        for row in entries
+    ]
+
+
+def custom_csv_response(entries, selected_fields, start_date, end_date):
+    """Return selected detailed data as a CSV attachment."""
+    labels = [CUSTOM_EXPORT_FIELDS[field]["label"] for field in selected_fields]
+    rows = custom_export_rows(entries, selected_fields)
+
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(
-        ["Start Timestamp", "End Timestamp", "Project Name", "Activity", "Description", "Duration"]
-    )
-    writer.writerows(entries)
+    writer.writerow(labels)
+    writer.writerows(rows)
     return Response(
         output.getvalue(),
         mimetype="text/csv",

@@ -31,6 +31,9 @@ def validate_task_form(source):
     elif len(form["title"]) > 150:
         errors.append("Task title must be 150 characters or fewer.")
 
+    if not form["description"]:
+        errors.append("Enter a task description.")
+
     if form["due_date"]:
         try:
             date.fromisoformat(form["due_date"])
@@ -58,13 +61,29 @@ def task_is_overdue(task, today=None):
     return scheduled_date < (today or datetime.now(user_time_zone()).date())
 
 
+def _can_create_tasks(cursor, user_id):
+    """Return whether the user has an active Trial or Premium entitlement."""
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    row = cursor.fetchone()
+    return bool(row and row[0] in {"trial", "premium"})
+
+
 @bp.get("/projects/<int:project_id>/tasks")
 @login_required
 def task_list(project_id):
-    """Show tasks to every current project member."""
+    """Show Task work, or its plan gate, to every current project member."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
+        task_feature_locked = not _can_create_tasks(cursor, session["user_id"])
+        if task_feature_locked:
+            return render_template(
+                "projects/task_list.html",
+                project=project,
+                tasks=[],
+                task_feature_locked=True,
+            )
+
         cursor.execute(
             """
             SELECT
@@ -107,7 +126,12 @@ def task_list(project_id):
     for task in tasks:
         task["is_overdue"] = task_is_overdue(task, today)
 
-    return render_template("projects/task_list.html", project=project, tasks=tasks)
+    return render_template(
+        "projects/task_list.html",
+        project=project,
+        tasks=tasks,
+        task_feature_locked=False,
+    )
 
 
 @bp.route("/projects/<int:project_id>/tasks/new", methods=("GET", "POST"))
@@ -123,6 +147,15 @@ def create_task(project_id):
         abort(403)
     if project["is_archived"]:
         flash("Restore this project before creating a task.", "warning")
+        return redirect(url_for("project_tasks.task_list", project_id=project_id))
+
+    with connection.cursor() as cursor:
+        eligible = _can_create_tasks(cursor, session["user_id"])
+    if not eligible:
+        flash(
+            "Task work is available on Trial and Premium plans. Start a trial or upgrade to create tasks.",
+            "warning",
+        )
         return redirect(url_for("project_tasks.task_list", project_id=project_id))
 
     if request.method == "GET":

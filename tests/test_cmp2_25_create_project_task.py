@@ -40,6 +40,10 @@ class CreateProjectTaskTests(unittest.TestCase):
         connection, _cursor = self.connection(
             (self.project_id, "Alpha", "owner", "Description", None, None, None)
         )
+        _cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("trial",),
+        ]
 
         with patch("momentum.routes.project_tasks.get_db", return_value=connection):
             response = self.client.get(f"/projects/{self.project_id}/tasks/new")
@@ -48,11 +52,16 @@ class CreateProjectTaskTests(unittest.TestCase):
         self.assertIn(b"Create a task", response.data)
         self.assertIn(b"Task title", response.data)
 
-    def test_collaborator_can_create_task_with_optional_description_and_due_date(self):
+    def test_collaborator_can_create_task_with_description_and_due_date(self):
         self.log_in(user_id=4)
         connection, cursor = self.connection(
             (self.project_id, "Alpha", "collaborator", "Description", None, None, None)
         )
+        cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "collaborator", "Description", None, None, None),
+            ("trial",),
+            (17,),
+        ]
 
         with patch("momentum.routes.project_tasks.get_db", return_value=connection):
             response = self.client.post(
@@ -94,6 +103,10 @@ class CreateProjectTaskTests(unittest.TestCase):
         connection, _cursor = self.connection(
             (self.project_id, "Alpha", "owner", "Description", None, None, None)
         )
+        _cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("trial",),
+        ]
 
         with patch("momentum.routes.project_tasks.get_db", return_value=connection):
             response = self.client.post(
@@ -107,11 +120,43 @@ class CreateProjectTaskTests(unittest.TestCase):
         self.assertIn(b"Keep this", response.data)
         connection.commit.assert_not_called()
 
+    def test_free_user_is_sent_to_locked_task_work_without_an_insert(self):
+        self.log_in()
+        connection, cursor = self.connection(
+            (self.project_id, "Alpha", "owner", "Description", None, None, None)
+        )
+        cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("free",),
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("free",),
+        ]
+
+        with patch("momentum.routes.project_tasks.get_db", return_value=connection):
+            response = self.client.post(
+                f"/projects/{self.project_id}/tasks/new",
+                data={"title": "Blocked task", "description": "No entitlement"},
+                follow_redirects=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Task work is locked", response.data)
+        self.assertIn(b"Free accounts cannot use Task work.", response.data)
+        self.assertIn(b"View Trial and Premium plans", response.data)
+        self.assertFalse(
+            any("INSERT INTO todo_tasks" in call.args[0] for call in cursor.execute.call_args_list)
+        )
+        connection.commit.assert_not_called()
+
     def test_task_list_is_visible_to_a_current_viewer(self):
         self.log_in()
         connection, cursor = self.connection(
             (self.project_id, "Alpha", "viewer", "Description", None, None, None)
         )
+        cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "viewer", "Description", None, None, None),
+            ("trial",),
+        ]
         cursor.fetchall.return_value = [
             (17, "Review draft", "Check the introduction", "pending", None, None)
         ]
@@ -122,6 +167,24 @@ class CreateProjectTaskTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Review draft", response.data)
         self.assertNotIn(b">Create task<", response.data)
+
+    def test_free_user_sees_a_locked_task_work_tab(self):
+        self.log_in()
+        connection, cursor = self.connection(
+            (self.project_id, "Alpha", "owner", "Description", None, None, None)
+        )
+        cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("free",),
+        ]
+
+        with patch("momentum.routes.project_tasks.get_db", return_value=connection):
+            response = self.client.get(f"/projects/{self.project_id}/tasks")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Task work is locked", response.data)
+        self.assertNotIn(b"Review draft", response.data)
+        self.assertFalse(any("FROM todo_tasks" in call.args[0] for call in cursor.execute.call_args_list))
 
 
 if __name__ == "__main__":

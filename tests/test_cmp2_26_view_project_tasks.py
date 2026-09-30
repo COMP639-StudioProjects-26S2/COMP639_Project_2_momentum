@@ -38,6 +38,10 @@ class ViewProjectTasksTests(unittest.TestCase):
                 (18, "Publish report", None, "completed", date(2026, 9, 20), None, "michelle", None),
             ],
         )
+        _cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "viewer", "Description", None, None, None),
+            ("trial",),
+        ]
 
         with patch("momentum.routes.project_tasks.get_db", return_value=connection), patch(
             "momentum.routes.project_tasks.datetime"
@@ -71,12 +75,16 @@ class ViewProjectTasksTests(unittest.TestCase):
         connection, cursor = self.connection(
             (self.project_id, "Alpha", "owner", "Description", None, None, None)
         )
+        cursor.fetchone.side_effect = [
+            (self.project_id, "Alpha", "owner", "Description", None, None, None),
+            ("trial",),
+        ]
 
         with patch("momentum.routes.project_tasks.get_db", return_value=connection):
             response = self.client.get(f"/projects/{self.project_id}/tasks")
 
         self.assertEqual(response.status_code, 200)
-        list_query = cursor.execute.call_args_list[1].args[0]
+        list_query = cursor.execute.call_args_list[2].args[0]
         self.assertIn("task.status IN ('pending', 'in_progress')", list_query)
         self.assertIn("task.due_date NULLS LAST", list_query)
 

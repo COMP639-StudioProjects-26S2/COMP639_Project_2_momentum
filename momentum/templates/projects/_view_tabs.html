@@ -13,7 +13,7 @@
     class="view-tab{% if request.endpoint in ['project_tasks.task_list', 'project_tasks.create_task'] %} active{% endif %}"
     href="{{ url_for('project_tasks.task_list', project_id=project.project_id) }}"
     {% if request.endpoint in ['project_tasks.task_list', 'project_tasks.create_task'] %}aria-current="page"{% endif %}
-  >Tasks</a>
+  >Task work</a>
   {% if project.current_user_role|lower in ['owner', 'collaborator'] %}
     <a
       class="view-tab{% if request.endpoint == 'projects.project_activity_report' %} active{% endif %}"

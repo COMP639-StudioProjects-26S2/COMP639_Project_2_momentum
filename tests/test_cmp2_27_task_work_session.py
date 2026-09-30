@@ -85,6 +85,8 @@ class TaskWorkSessionTests(unittest.TestCase):
                 STARTED_AT,
                 ENDED_AT,
                 "premium",
+                1,
+                4800,
             )
         ]
         with patch(

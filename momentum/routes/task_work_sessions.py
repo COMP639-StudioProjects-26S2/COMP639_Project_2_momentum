@@ -1,4 +1,4 @@
-"""CMP2-27 routes for timing and completing one project task."""
+"""CMP2-27/28 routes for timing task work across one or more sessions."""
 
 from datetime import datetime, timezone
 
@@ -34,6 +34,18 @@ def display_timestamp(value):
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(user_time_zone()).strftime("%d %b %Y, %H:%M")
+
+
+def display_duration(value):
+    """Return a compact duration for cumulative task time."""
+    total_seconds = max(0, int(value or 0))
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours}h {minutes}m"
+    if minutes:
+        return f"{minutes}m"
+    return f"{seconds}s"
 
 
 def _project_for_task(cursor, project_id):
@@ -121,6 +133,91 @@ def _open_session_for_update(cursor, task_id):
     }
 
 
+def _task_has_recorded_session(cursor, task_id):
+    """Return whether a prior task session already produced a time entry."""
+    cursor.execute(
+        """
+        SELECT EXISTS (
+            SELECT 1
+            FROM time_entries
+            WHERE todo_task_id = %s
+        )
+        """,
+        (task_id,),
+    )
+    return bool(cursor.fetchone()[0])
+
+
+def _close_current_session(connection, cursor, project_id, task):
+    """Close the actor's open session and create its linked time entry.
+
+    The caller owns the surrounding transaction and decides whether the task
+    stays In Progress (Pause) or becomes Completed (Complete).
+    """
+    active_session = _open_session_for_update(cursor, task["task_id"])
+    if active_session is None:
+        return None, ("Start or resume this task before ending a session.", "warning")
+    if active_session["user_id"] != session["user_id"]:
+        return None, (
+            "Only the member who started this session can end it.",
+            "danger",
+        )
+
+    ended_at = current_utc_time()
+    if ended_at <= active_session["started_at"]:
+        return None, (
+            "The task session must run for some time before it can end.",
+            "warning",
+        )
+
+    if has_overlapping_time_entry(
+        connection,
+        user_id=session["user_id"],
+        start_timestamp=active_session["started_at"],
+        end_timestamp=ended_at,
+    ):
+        return None, (
+            "This work period overlaps another one of your time entries. "
+            "The task remains in progress.",
+            "danger",
+        )
+
+    cursor.execute(
+        """
+        INSERT INTO time_entries (
+            project_id,
+            user_id,
+            start_timestamp,
+            end_timestamp,
+            activity,
+            description,
+            todo_task_id
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        RETURNING time_entry_id
+        """,
+        (
+            project_id,
+            session["user_id"],
+            active_session["started_at"],
+            ended_at,
+            task["title"],
+            task["description"],
+            task["task_id"],
+        ),
+    )
+    time_entry_id = cursor.fetchone()[0]
+    cursor.execute(
+        """
+        UPDATE todo_task_sessions
+        SET ended_at = %s, time_entry_id = %s
+        WHERE session_id = %s AND ended_at IS NULL
+        """,
+        (ended_at, time_entry_id, active_session["session_id"]),
+    )
+    return {"ended_at": ended_at, "time_entry_id": time_entry_id}, None
+
+
 def _database_message(error):
     """Translate expected database protections without exposing SQL details."""
     message = str(error).lower()
@@ -159,7 +256,9 @@ def task_work(project_id):
                 latest_entry.user_id,
                 latest_entry.start_timestamp,
                 latest_entry.end_timestamp,
-                subscription_tier_at(task.created_by_user_id)
+                subscription_tier_at(task.created_by_user_id),
+                tracked.session_count,
+                tracked.total_seconds
             FROM todo_tasks AS task
             INNER JOIN users AS creator
                 ON creator.user_id = task.created_by_user_id
@@ -181,6 +280,16 @@ def task_work(project_id):
                 ORDER BY end_timestamp DESC, time_entry_id DESC
                 LIMIT 1
             ) AS latest_entry ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT
+                    COUNT(*)::INTEGER AS session_count,
+                    COALESCE(
+                        SUM(EXTRACT(EPOCH FROM (end_timestamp - start_timestamp))),
+                        0
+                    ) AS total_seconds
+                FROM time_entries
+                WHERE todo_task_id = task.task_id
+            ) AS tracked ON TRUE
             WHERE task.project_id = %s AND task.deleted_at IS NULL
             ORDER BY
                 CASE task.status
@@ -215,6 +324,8 @@ def task_work(project_id):
                     "entry_started_at": display_timestamp(row[14]),
                     "entry_ended_at": display_timestamp(row[15]),
                     "creator_tier": row[16],
+                    "session_count": row[17],
+                    "tracked_duration": display_duration(row[18]),
                 }
             )
 
@@ -232,10 +343,8 @@ def task_work(project_id):
     )
 
 
-@bp.post("/projects/<int:project_id>/tasks/<int:task_id>/start")
-@login_required
-def start_task(project_id, task_id):
-    """Start one timezone-aware work session and mark the task in progress."""
+def _begin_task_session(project_id, task_id, *, resume=False):
+    """Start or resume one timezone-aware session for an actionable task."""
     connection = get_db()
     try:
         with connection.cursor() as cursor:
@@ -270,6 +379,19 @@ def start_task(project_id, task_id):
                 connection.rollback()
                 flash(
                     "An active Trial or Premium subscription is required to work on this task.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
+            if resume and (
+                task["status"] != "in_progress"
+                or not _task_has_recorded_session(cursor, task_id)
+            ):
+                connection.rollback()
+                flash(
+                    "This task has no paused session to resume. Start it first.",
                     "warning",
                 )
                 return redirect(
@@ -322,7 +444,104 @@ def start_task(project_id, task_id):
             url_for("task_work_sessions.task_work", project_id=project_id)
         )
 
-    flash("Task started. The timer is now running.", "success")
+    verb = "resumed" if resume else "started"
+    flash(f"Task {verb}. The timer is now running.", "success")
+    return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
+
+
+@bp.post("/projects/<int:project_id>/tasks/<int:task_id>/start")
+@login_required
+def start_task(project_id, task_id):
+    """Start the first work session for a task."""
+    return _begin_task_session(project_id, task_id)
+
+
+@bp.post("/projects/<int:project_id>/tasks/<int:task_id>/resume")
+@login_required
+def resume_task(project_id, task_id):
+    """Start another session after at least one recorded task session."""
+    return _begin_task_session(project_id, task_id, resume=True)
+
+
+@bp.post("/projects/<int:project_id>/tasks/<int:task_id>/pause")
+@login_required
+def pause_task(project_id, task_id):
+    """Atomically record the current session and leave the task In Progress."""
+    connection = get_db()
+    achievements = []
+    try:
+        with connection.cursor() as cursor:
+            project = _project_for_task(cursor, project_id)
+            if project["current_user_role"] not in ACTION_ROLES:
+                abort(403)
+            if not account_can_use_task_work():
+                connection.rollback()
+                flash(
+                    "Task work is locked for Free accounts. Start a Free Trial "
+                    "or choose Premium to continue.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+            if project["is_archived"]:
+                connection.rollback()
+                flash("Restore this project before pausing task work.", "warning")
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
+            task = _task_for_update(cursor, project_id, task_id)
+            if task["status"] == "completed":
+                connection.rollback()
+                flash("This task is already completed.", "info")
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+            if task["creator_tier"] not in ACTIVE_TASK_TIERS:
+                connection.rollback()
+                flash(
+                    "An active Trial or Premium subscription is required to pause this task.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
+            result, error = _close_current_session(
+                connection, cursor, project_id, task
+            )
+            if error:
+                connection.rollback()
+                flash(*error)
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
+        achievements = award_achievements(
+            connection,
+            session["user_id"],
+            "completed_time_entries",
+            project_id=project_id,
+        )
+        connection.commit()
+    except psycopg2.Error as error:
+        connection.rollback()
+        flash(_database_message(error), "danger")
+        return redirect(
+            url_for("task_work_sessions.task_work", project_id=project_id)
+        )
+    except Exception:
+        connection.rollback()
+        raise
+
+    flash("Task paused. This session was saved as a time entry.", "success")
+    for achievement in achievements:
+        flash(
+            f"Achievement unlocked: {achievement['name']} "
+            f"(+{achievement['points']} points).",
+            "success",
+        )
     return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
 
 
@@ -374,84 +593,23 @@ def complete_task(project_id, task_id):
                     url_for("task_work_sessions.task_work", project_id=project_id)
                 )
 
-            active_session = _open_session_for_update(cursor, task_id)
-            if active_session is None:
-                connection.rollback()
-                flash("Start this task before completing it.", "warning")
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
-            if active_session["user_id"] != session["user_id"]:
-                connection.rollback()
-                flash("Only the member who started this task can complete it.", "danger")
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
-
-            ended_at = current_utc_time()
-            if ended_at <= active_session["started_at"]:
-                connection.rollback()
-                flash("The task must run for some time before it can be completed.", "warning")
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
-
-            if has_overlapping_time_entry(
-                connection,
-                user_id=session["user_id"],
-                start_timestamp=active_session["started_at"],
-                end_timestamp=ended_at,
-            ):
-                connection.rollback()
-                flash(
-                    "This work period overlaps another one of your time entries. "
-                    "The task remains in progress.",
-                    "danger",
-                )
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
-
-            cursor.execute(
-                """
-                INSERT INTO time_entries (
-                    project_id,
-                    user_id,
-                    start_timestamp,
-                    end_timestamp,
-                    activity,
-                    description,
-                    todo_task_id
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING time_entry_id
-                """,
-                (
-                    project_id,
-                    session["user_id"],
-                    active_session["started_at"],
-                    ended_at,
-                    task["title"],
-                    task["description"],
-                    task_id,
-                ),
+            result, error = _close_current_session(
+                connection, cursor, project_id, task
             )
-            time_entry_id = cursor.fetchone()[0]
-            cursor.execute(
-                """
-                UPDATE todo_task_sessions
-                SET ended_at = %s, time_entry_id = %s
-                WHERE session_id = %s AND ended_at IS NULL
-                """,
-                (ended_at, time_entry_id, active_session["session_id"]),
-            )
+            if error:
+                connection.rollback()
+                flash(*error)
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
             cursor.execute(
                 """
                 UPDATE todo_tasks
                 SET status = 'completed', completed_at = %s
                 WHERE task_id = %s AND project_id = %s
                 """,
-                (ended_at, task_id, project_id),
+                (result["ended_at"], task_id, project_id),
             )
 
         achievements = award_achievements(

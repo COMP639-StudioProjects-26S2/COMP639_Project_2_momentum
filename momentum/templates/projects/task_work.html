@@ -25,8 +25,8 @@
   <section class="task-work-hero">
     <div>
       <span class="task-work-eyebrow">Focused work</span>
-      <h1>Start once. Complete once.</h1>
-      <p>Momentum records the elapsed session as a normal time entry when you complete the task.</p>
+      <h1>Track every work session.</h1>
+      <p>Start, pause, resume, and complete tasks while Momentum keeps each sitting as an accurate time entry.</p>
     </div>
     <div class="task-work-project">
       <span>Project</span>
@@ -63,6 +63,10 @@
             <div class="task-work-meta">
               <span>Created by <strong>{{ task.creator }}</strong></span>
               {% if task.assignee %}<span>Assigned to <strong>{{ task.assignee }}</strong></span>{% endif %}
+              <span>
+                <strong>{{ task.tracked_duration }}</strong> tracked across
+                {{ task.session_count }} recorded session{% if task.session_count != 1 %}s{% endif %}
+              </span>
             </div>
           </div>
 
@@ -85,12 +89,24 @@
               <span>Started {{ task.started_at }}</span>
               <span class="task-elapsed" data-task-elapsed data-start-at="{{ task.started_at_iso }}">Calculating…</span>
               {% if task.open_user_id == session.user_id and can_act %}
-                <form method="post" action="{{ url_for('task_work_sessions.complete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Complete this task and save the elapsed time?');">
-                  <button class="btn btn-success" type="submit">Complete task</button>
-                </form>
+                <div class="task-work-button-row">
+                  <form method="post" action="{{ url_for('task_work_sessions.pause_task', project_id=project.project_id, task_id=task.task_id) }}">
+                    <button class="btn btn-outline-primary" type="submit">Pause</button>
+                  </form>
+                  <form method="post" action="{{ url_for('task_work_sessions.complete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Complete this task and save the current session?');">
+                    <button class="btn btn-success" type="submit">Complete</button>
+                  </form>
+                </div>
               {% else %}
                 <small>In progress by {{ task.open_username }}</small>
               {% endif %}
+            {% elif task.status == 'in_progress' and task.session_count > 0 and can_act and task.creator_tier in ['trial', 'premium'] %}
+              <span class="task-work-mark task-work-mark-paused" aria-hidden="true">Ⅱ</span>
+              <strong>Paused</strong>
+              <span>{{ task.tracked_duration }} recorded so far.</span>
+              <form method="post" action="{{ url_for('task_work_sessions.resume_task', project_id=project.project_id, task_id=task.task_id) }}">
+                <button class="btn btn-primary" type="submit">Resume task</button>
+              </form>
             {% elif can_act and task.creator_tier in ['trial', 'premium'] %}
               <span class="task-work-mark" aria-hidden="true">▶</span>
               <strong>Ready to begin</strong>

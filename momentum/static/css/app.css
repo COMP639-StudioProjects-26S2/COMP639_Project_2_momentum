@@ -2871,6 +2871,16 @@ input {
 .task-work-action .btn { width: 100%; }
 .task-work-action a { margin-top: 0.45rem; font-weight: 650; }
 
+.task-work-button-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+}
+
+.task-work-button-row form { margin-top: 0; }
+
 .task-work-mark {
   display: grid;
   width: 2.35rem;
@@ -2887,6 +2897,7 @@ input {
 .task-work-mark-live { background: #e4f2ff; }
 .task-work-mark-live::before { width: 0.72rem; height: 0.72rem; border-radius: 50%; background: #1774b9; box-shadow: 0 0 0 0.3rem rgb(23 116 185 / 14%); content: ""; }
 .task-work-mark-complete { background: #dff5e9; color: #17633e !important; }
+.task-work-mark-paused { background: #fff3d8; color: #8b6200 !important; }
 .task-work-mark-locked { background: #fff3d8; color: #8b6200 !important; }
 .task-elapsed { color: var(--momentum-navy) !important; font-variant-numeric: tabular-nums; font-weight: 750; letter-spacing: 0.04em; }
 
@@ -2913,4 +2924,5 @@ input {
   .task-work-project { width: 100%; }
   .task-work-card { grid-template-columns: 1fr; }
   .task-work-action { border-top: 1px solid var(--momentum-border); border-left: 0; }
+  .task-work-button-row { grid-template-columns: 1fr; }
 }

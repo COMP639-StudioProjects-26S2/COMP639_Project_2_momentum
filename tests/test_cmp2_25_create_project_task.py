@@ -143,8 +143,8 @@ class CreateProjectTaskTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Task work is locked", response.data)
-        self.assertIn(b"Free accounts cannot use Task work.", response.data)
+        self.assertIn(b"Tasks are locked", response.data)
+        self.assertIn(b"Free accounts cannot use Tasks.", response.data)
         self.assertIn(b"View Trial and Premium plans", response.data)
         self.assertFalse(
             any("INSERT INTO todo_tasks" in call.args[0] for call in cursor.execute.call_args_list)
@@ -185,7 +185,7 @@ class CreateProjectTaskTests(unittest.TestCase):
             response = self.client.get(f"/projects/{self.project_id}/tasks")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Task work is locked", response.data)
+        self.assertIn(b"Tasks are locked", response.data)
         self.assertNotIn(b"Review draft", response.data)
         self.assertFalse(any("FROM todo_tasks" in call.args[0] for call in cursor.execute.call_args_list))
 

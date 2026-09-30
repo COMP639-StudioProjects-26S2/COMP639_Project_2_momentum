@@ -13,6 +13,15 @@
 
   {% include "projects/_view_tabs.html" %}
 
+  {% if can_act %}
+    <div class="d-flex justify-content-end mb-3">
+      <a
+        class="btn btn-primary"
+        href="{{ url_for('project_tasks.create_task', project_id=project.project_id) }}"
+      >Create task</a>
+    </div>
+  {% endif %}
+
   <section class="task-work-hero">
     <div>
       <span class="task-work-eyebrow">Focused work</span>

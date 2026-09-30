@@ -69,6 +69,26 @@ CREATE TABLE IF NOT EXISTS time_entries (
 CREATE INDEX IF NOT EXISTS time_entries_project_start_index ON time_entries (project_id, start_timestamp DESC);
 CREATE INDEX IF NOT EXISTS time_entries_user_start_index ON time_entries (user_id, start_timestamp DESC);
 
+CREATE TABLE IF NOT EXISTS todo_tasks (
+    task_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    created_by_user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    assigned_to_user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    title VARCHAR(150) NOT NULL,
+    description TEXT,
+    due_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    completed_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT todo_tasks_title_not_blank CHECK (btrim(title) <> ''),
+    CONSTRAINT todo_tasks_status_valid CHECK (status IN ('pending', 'in_progress', 'completed'))
+);
+CREATE INDEX IF NOT EXISTS todo_tasks_project_open_due_index
+    ON todo_tasks (project_id, due_date, task_id)
+    WHERE deleted_at IS NULL;
+
 -- PythonAnywhere database users cannot install the btree_gist extension, so
 -- enforce SCRUM-50 with a portable trigger instead. Locking the user's row
 -- serialises concurrent inserts for that user; entries may touch at an end
@@ -113,6 +133,8 @@ DROP TRIGGER IF EXISTS projects_set_updated_at ON projects;
 CREATE TRIGGER projects_set_updated_at BEFORE UPDATE ON projects FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 DROP TRIGGER IF EXISTS time_entries_set_updated_at ON time_entries;
 CREATE TRIGGER time_entries_set_updated_at BEFORE UPDATE ON time_entries FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+DROP TRIGGER IF EXISTS todo_tasks_set_updated_at ON todo_tasks;
+CREATE TRIGGER todo_tasks_set_updated_at BEFORE UPDATE ON todo_tasks FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- Checked at commit so a project and its owner membership can be added together.
 CREATE OR REPLACE FUNCTION enforce_exactly_one_project_owner()

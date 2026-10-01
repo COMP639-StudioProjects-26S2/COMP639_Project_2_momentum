@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
@@ -49,6 +50,7 @@ CUSTOM_SUMMARY_GROUPS = {
     "user": {"label": "User", "index": 1},
 }
 CUSTOM_SUMMARISATIONS = ("detailed", "daily")
+CUSTOM_EXPORT_FORMATS = ("csv", "json")
 
 
 def effective_subscription_tier(user_id):
@@ -87,6 +89,7 @@ def custom_reporting():
         "fields": request.form.getlist("fields"),
         "summarisation": request.form.get("summarisation", "detailed"),
         "group_by": request.form.getlist("group_by"),
+        "export_format": request.form.get("export_format", "csv"),
     }
 
     if request.method == "GET":
@@ -131,11 +134,19 @@ def custom_reporting():
                 output_labels=custom_output_labels(output_fields),
             )
 
+        if form_values["export_format"] == "json":
+            return custom_json_response(
+                output_rows,
+                output_fields,
+                start_date,
+                end_date,
+                form_values["summarisation"],
+                form_values["group_by"],
+                selected_projects,
+            )
+
         return custom_csv_response(
-            output_rows,
-            output_fields,
-            start_date,
-            end_date,
+            output_rows, output_fields, start_date, end_date
         )
 
     return render_template(
@@ -223,6 +234,9 @@ def validate_custom_export_form(user_id, form_values):
             errors.append("Select at least one field for the custom export.")
         elif any(field not in CUSTOM_EXPORT_FIELDS for field in selected_fields):
             errors.append("Choose fields from the available custom export fields.")
+
+    if form_values.get("export_format", "csv") not in CUSTOM_EXPORT_FORMATS:
+        errors.append("Choose CSV or JSON as the custom export format.")
 
     return errors, project_ids, start_date, end_date
 
@@ -329,6 +343,63 @@ def custom_csv_response(rows, selected_fields, start_date, end_date):
             "Content-Disposition": (
                 "attachment; filename="
                 f"custom_report_{start_date}_to_{end_date}.csv"
+            )
+        },
+    )
+
+
+def json_export_value(field, value):
+    """Convert an output value to the documented JSON representation."""
+    if value is None:
+        return None
+    if field in ("start_time", "end_time"):
+        return str(value).replace(" ", "T", 1)
+    if field == "date":
+        return str(value)[:10]
+    if field == "duration":
+        return float(value)
+    return value
+
+
+def custom_json_response(
+    rows,
+    selected_fields,
+    start_date,
+    end_date,
+    summarisation,
+    submitted_groups,
+    project_ids,
+):
+    """Return selected detailed or summarised data as a JSON attachment."""
+    records = [
+        {
+            field: json_export_value(field, value)
+            for field, value in zip(selected_fields, row)
+        }
+        for row in rows
+    ]
+    groups = [
+        field for field in CUSTOM_SUMMARY_GROUPS if field in submitted_groups
+    ]
+    payload = {
+        "report": {
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "project_ids": project_ids,
+            "summarisation": summarisation,
+            "group_by": groups if summarisation == "daily" else [],
+            "fields": selected_fields,
+            "duration_unit": "decimal_hours",
+        },
+        "data": records,
+    }
+    return Response(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        content_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                "attachment; filename="
+                f"custom_report_{start_date}_to_{end_date}.json"
             )
         },
     )

@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from flask import (
     Blueprint,
     Response,
-    abort,
     flash,
     redirect,
     render_template,
@@ -52,12 +51,22 @@ def custom_reporting():
         return redirect(url_for("auth.login", next=request.path))
 
     # This check is intentionally on the route rather than only in navigation:
-    # a Free or expired account must not be able to reach this page by URL.
+    # a Free or expired account must not be able to use this page by URL.
+    # Unlike an authorisation failure, this is an upgrade opportunity, so show
+    # the user a purposeful gate rather than the application's generic 403.
     tier = effective_subscription_tier(session["user_id"])
     if tier not in ("trial", "premium"):
-        abort(403)
+        return render_template(
+            "reports/custom_reporting.html",
+            subscription_tier="free",
+            feature_locked=True,
+        )
 
-    return render_template("reports/custom_reporting.html", subscription_tier=tier)
+    return render_template(
+        "reports/custom_reporting.html",
+        subscription_tier=tier,
+        feature_locked=False,
+    )
 
 
 @bp.route("/export", methods=["GET", "POST"])

@@ -13,7 +13,9 @@
 
   {% include "projects/_view_tabs.html" %}
 
-  {% if can_act %}
+  {% set task_work_locked = account_tier not in ['trial', 'premium'] %}
+
+  {% if can_act and not task_work_locked %}
     <div class="d-flex justify-content-end mb-3">
       <a
         class="btn btn-primary"
@@ -22,6 +24,7 @@
     </div>
   {% endif %}
 
+  {% if not task_work_locked %}
   <section class="task-work-hero">
     <div>
       <span class="task-work-eyebrow">Focused work</span>
@@ -34,6 +37,7 @@
       <small>{{ project.current_user_role|title }}</small>
     </div>
   </section>
+  {% endif %}
 
   {% if project.is_archived %}
     <div class="alert alert-secondary" role="status">
@@ -43,10 +47,18 @@
     <div class="alert alert-info" role="status">
       Owners and Collaborators can start and complete task work. You can still review the task history.
     </div>
-  {% elif account_tier not in ['trial', 'premium'] %}
-    <div class="alert alert-warning" role="status">
-      <strong>Task work is locked for Free accounts.</strong> Existing tasks and completed work remain visible.
-    </div>
+  {% endif %}
+
+  {% if task_work_locked %}
+    <section class="app-panel app-panel-wide text-center py-5" aria-labelledby="task-work-locked-title">
+      <p class="display-5 mb-3" aria-hidden="true">🔒</p>
+      <h1 class="mb-2" id="task-work-locked-title">Task work is locked</h1>
+      <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
+        Free accounts cannot use Task work. Start a Trial or upgrade to Premium to create, assign, and track project tasks.
+        Existing tasks and completed work remain visible below.
+      </p>
+      <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+    </section>
   {% endif %}
 
   {% if tasks %}
@@ -130,18 +142,11 @@
         </article>
       {% endfor %}
     </div>
-  {% else %}
+  {% elif not task_work_locked %}
     <section class="app-panel app-panel-wide text-center py-5">
-      {% if account_tier not in ['trial', 'premium'] %}
-        <div class="task-work-empty-mark task-work-empty-mark-locked" aria-hidden="true">◆</div>
-        <h2 class="h4">Task work is locked</h2>
-        <p class="text-muted">Start a Free Trial or choose Premium to create and work on project tasks.</p>
-        <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View plans</a>
-      {% else %}
-        <div class="task-work-empty-mark" aria-hidden="true">✓</div>
-        <h2 class="h4">No tasks are ready yet</h2>
-        <p class="text-muted mb-0">Tasks created for this project will appear here.</p>
-      {% endif %}
+      <div class="task-work-empty-mark" aria-hidden="true">✓</div>
+      <h2 class="h4">No tasks are ready yet</h2>
+      <p class="text-muted mb-0">Tasks created for this project will appear here.</p>
     </section>
   {% endif %}
 

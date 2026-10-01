@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Task work | {{ project.name }} | Momentum{% endblock %}
+
+{% block content %}
+  <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">{{ project.name }}</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Task work</li>
+    </ol>
+  </nav>
+
+  {% include "projects/_view_tabs.html" %}
+
+  {% if can_act %}
+    <div class="d-flex justify-content-end mb-3">
+      <a
+        class="btn btn-primary"
+        href="{{ url_for('project_tasks.create_task', project_id=project.project_id) }}"
+      >Create task</a>
+    </div>
+  {% endif %}
+
+  <section class="task-work-hero">
+    <div>
+      <span class="task-work-eyebrow">Focused work</span>
+      <h1>Track every work session.</h1>
+      <p>Start, pause, resume, and complete tasks while Momentum keeps each sitting as an accurate time entry.</p>
+    </div>
+    <div class="task-work-project">
+      <span>Project</span>
+      <strong>{{ project.name }}</strong>
+      <small>{{ project.current_user_role|title }}</small>
+    </div>
+  </section>
+
+  {% if project.is_archived %}
+    <div class="alert alert-secondary" role="status">
+      This project is archived. Existing task history remains visible, but work sessions are unavailable until it is restored.
+    </div>
+  {% elif project.current_user_role not in ['owner', 'collaborator'] %}
+    <div class="alert alert-info" role="status">
+      Owners and Collaborators can start and complete task work. You can still review the task history.
+    </div>
+  {% elif account_tier not in ['trial', 'premium'] %}
+    <div class="alert alert-warning" role="status">
+      <strong>Task work is locked for Free accounts.</strong> Existing tasks and completed work remain visible.
+    </div>
+  {% endif %}
+
+  {% if tasks %}
+    <div class="task-work-list">
+      {% for task in tasks %}
+        <article class="task-work-card task-work-card-{{ task.status }}">
+          <div class="task-work-card-main">
+            <div class="task-work-heading">
+              <span class="task-status task-status-{{ task.status }}">{{ task.status|replace('_', ' ')|title }}</span>
+              {% if task.is_overdue %}<span class="task-status task-status-overdue">Overdue</span>{% endif %}
+              {% if task.due_date %}<span class="task-due">Due {{ task.due_date.strftime('%d %b %Y') }}</span>{% endif %}
+            </div>
+            <h2>{{ task.title }}</h2>
+            <p>{{ task.description }}</p>
+            <div class="task-work-meta">
+              <span>Created by <strong>{{ task.creator }}</strong></span>
+              {% if task.assignee %}<span>Assigned to <strong>{{ task.assignee }}</strong></span>{% endif %}
+              <span>
+                <strong>{{ task.tracked_duration }}</strong> tracked across
+                {{ task.session_count }} recorded session{% if task.session_count != 1 %}s{% endif %}
+              </span>
+            </div>
+          </div>
+
+          <aside class="task-work-action">
+            {% if task.status == 'completed' %}
+              <span class="task-work-mark task-work-mark-complete" aria-hidden="true">✓</span>
+              <strong>Completed</strong>
+              {% if task.completed_at %}<span>{{ task.completed_at }}</span>{% endif %}
+              {% if task.time_entry_id %}
+                <a href="{{ url_for('projects.view_project', project_id=project.project_id) }}#time-entry-{{ task.time_entry_id }}">
+                  View time entry #{{ task.time_entry_id }}
+                </a>
+                {% if task.entry_started_at and task.entry_ended_at %}
+                  <small>{{ task.entry_started_at }} – {{ task.entry_ended_at }}</small>
+                {% endif %}
+              {% endif %}
+            {% elif task.open_session_id %}
+              <span class="task-work-mark task-work-mark-live" aria-hidden="true"></span>
+              <strong>Timer running</strong>
+              <span>Started {{ task.started_at }}</span>
+              <span class="task-elapsed" data-task-elapsed data-start-at="{{ task.started_at_iso }}">Calculating…</span>
+              {% if task.open_user_id == session.user_id and can_act %}
+                <div class="task-work-button-row">
+                  <form method="post" action="{{ url_for('task_work_sessions.pause_task', project_id=project.project_id, task_id=task.task_id) }}">
+                    <button class="btn btn-outline-primary" type="submit">Pause</button>
+                  </form>
+                  <form method="post" action="{{ url_for('task_work_sessions.complete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Complete this task and save the current session?');">
+                    <button class="btn btn-success" type="submit">Complete</button>
+                  </form>
+                </div>
+              {% else %}
+                <small>In progress by {{ task.open_username }}</small>
+              {% endif %}
+            {% elif task.status == 'in_progress' and task.session_count > 0 and can_act and task.creator_tier in ['trial', 'premium'] %}
+              <span class="task-work-mark task-work-mark-paused" aria-hidden="true">Ⅱ</span>
+              <strong>Paused</strong>
+              <span>{{ task.tracked_duration }} recorded so far.</span>
+              <form method="post" action="{{ url_for('task_work_sessions.resume_task', project_id=project.project_id, task_id=task.task_id) }}">
+                <button class="btn btn-primary" type="submit">Resume task</button>
+              </form>
+            {% elif can_act and task.creator_tier in ['trial', 'premium'] %}
+              <span class="task-work-mark" aria-hidden="true">▶</span>
+              <strong>Ready to begin</strong>
+              <span>The timer starts when you confirm.</span>
+              <form method="post" action="{{ url_for('task_work_sessions.start_task', project_id=project.project_id, task_id=task.task_id) }}">
+                <button class="btn btn-primary" type="submit">Start task</button>
+              </form>
+            {% elif account_tier not in ['trial', 'premium'] %}
+              <span class="task-work-mark task-work-mark-locked" aria-hidden="true">◆</span>
+              <strong>Task locked</strong>
+              <span>Your account needs Trial or Premium access.</span>
+            {% elif task.creator_tier not in ['trial', 'premium'] %}
+              <span class="task-work-mark task-work-mark-locked" aria-hidden="true">◆</span>
+              <strong>Task locked</strong>
+              <span>Trial or Premium access is required.</span>
+            {% else %}
+              <span class="text-muted">No actions available</span>
+            {% endif %}
+          </aside>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="app-panel app-panel-wide text-center py-5">
+      {% if account_tier not in ['trial', 'premium'] %}
+        <div class="task-work-empty-mark task-work-empty-mark-locked" aria-hidden="true">◆</div>
+        <h2 class="h4">Task work is locked</h2>
+        <p class="text-muted">Start a Free Trial or choose Premium to create and work on project tasks.</p>
+        <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View plans</a>
+      {% else %}
+        <div class="task-work-empty-mark" aria-hidden="true">✓</div>
+        <h2 class="h4">No tasks are ready yet</h2>
+        <p class="text-muted mb-0">Tasks created for this project will appear here.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <script src="{{ url_for('static', filename='js/task-work-sessions.js') }}" defer></script>
+{% endblock %}

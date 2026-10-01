@@ -4,11 +4,24 @@
     href="{{ url_for('projects.view_project', project_id=project.project_id) }}"
     {% if request.endpoint == 'projects.view_project' %}aria-current="page"{% endif %}
   >Time entries</a>
+    {% set task_tab_active =
+    request.endpoint
+    and (
+      request.endpoint.startswith('project_tasks.')
+      or request.endpoint.startswith('task_work_sessions.')
+    )
+  %}
+  <a
+    class="view-tab{% if task_tab_active %} active{% endif %}"
+    href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}"
+    {% if task_tab_active %}aria-current="page"{% endif %}
+  >Tasks</a>
   <a
     class="view-tab{% if request.endpoint == 'projects.shared_timeline' %} active{% endif %}"
     href="{{ url_for('projects.shared_timeline', project_id=project.project_id) }}"
     {% if request.endpoint == 'projects.shared_timeline' %}aria-current="page"{% endif %}
   >Timeline</a>
+
   {% if project.current_user_role|lower in ['owner', 'collaborator'] %}
     <a
       class="view-tab{% if request.endpoint == 'projects.project_activity_report' %} active{% endif %}"

@@ -8,7 +8,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, session, u
 from ..achievements import award_achievements
 from ..db import get_db
 from ..time_entry_validation import has_overlapping_time_entry
-from .project_tasks import task_is_overdue
+from .project_tasks import has_active_task_tier, task_is_overdue
 from .projects import accessible_project, login_required
 from .time_entries import user_time_zone
 
@@ -16,11 +16,6 @@ from .time_entries import user_time_zone
 bp = Blueprint("task_work_sessions", __name__)
 ACTION_ROLES = {"owner", "collaborator"}
 ACTIVE_TASK_TIERS = {"trial", "premium"}
-
-
-def account_can_use_task_work():
-    """Return whether the signed-in account may perform task actions."""
-    return session.get("subscription_status", "free") in ACTIVE_TASK_TIERS
 
 
 def current_utc_time():
@@ -225,7 +220,7 @@ def _database_message(error):
     if "overlap" in message:
         return "This work period overlaps another one of your time entries."
     if "subscription" in message or "trial or premium" in message:
-        return "An active Trial or Premium subscription is required to work on this task."
+        return "The task creator needs an active Trial or Premium subscription."
     if "open" in message or "unique" in message:
         return "This task or member already has an active work session."
     return "The task could not be updated. No time entry was created."
@@ -238,6 +233,13 @@ def task_work(project_id):
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
+        can_manage_tasks = (
+            project["current_user_role"] in ACTION_ROLES
+            and not project["is_archived"]
+        )
+        can_create_task = can_manage_tasks and has_active_task_tier(
+            cursor, session["user_id"]
+        )
         cursor.execute(
             """
             SELECT
@@ -334,17 +336,12 @@ def task_work(project_id):
     for task in tasks:
         task["is_overdue"] = task_is_overdue(task, today)
 
-    account_tier = session.get("subscription_status", "free")
     return render_template(
         "projects/task_work.html",
         project=project,
         tasks=tasks,
-        account_tier=account_tier,
-        can_act=(
-            project["current_user_role"] in ACTION_ROLES
-            and not project["is_archived"]
-            and account_tier in ACTIVE_TASK_TIERS
-        ),
+        can_act=can_manage_tasks,
+        can_create_task=can_create_task,
     )
 
 
@@ -356,16 +353,6 @@ def _begin_task_session(project_id, task_id, *, resume=False):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
-            if not account_can_use_task_work():
-                connection.rollback()
-                flash(
-                    "Task work is locked for Free accounts. Start a Free Trial "
-                    "or choose Premium to continue.",
-                    "warning",
-                )
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before starting task work.", "warning")
@@ -479,16 +466,6 @@ def pause_task(project_id, task_id):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
-            if not account_can_use_task_work():
-                connection.rollback()
-                flash(
-                    "Task work is locked for Free accounts. Start a Free Trial "
-                    "or choose Premium to continue.",
-                    "warning",
-                )
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before pausing task work.", "warning")
@@ -561,16 +538,6 @@ def complete_task(project_id, task_id):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
-            if not account_can_use_task_work():
-                connection.rollback()
-                flash(
-                    "Task work is locked for Free accounts. Start a Free Trial "
-                    "or choose Premium to continue.",
-                    "warning",
-                )
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
-                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before completing task work.", "warning")

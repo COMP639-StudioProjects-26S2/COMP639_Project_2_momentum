@@ -61,7 +61,7 @@ def task_is_overdue(task, today=None):
     return scheduled_date < (today or datetime.now(user_time_zone()).date())
 
 
-def _can_create_tasks(cursor, user_id):
+def has_active_task_tier(cursor, user_id):
     """Return whether the user has an active Trial or Premium entitlement."""
     cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
     row = cursor.fetchone()
@@ -75,14 +75,11 @@ def task_list(project_id):
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
-        task_feature_locked = not _can_create_tasks(cursor, session["user_id"])
-        if task_feature_locked:
-            return render_template(
-                "projects/task_list.html",
-                project=project,
-                tasks=[],
-                task_feature_locked=True,
-            )
+        can_create_task = (
+            project["current_user_role"] in {"owner", "collaborator"}
+            and not project["is_archived"]
+            and has_active_task_tier(cursor, session["user_id"])
+        )
 
         cursor.execute(
             """
@@ -130,7 +127,7 @@ def task_list(project_id):
         "projects/task_list.html",
         project=project,
         tasks=tasks,
-        task_feature_locked=False,
+        can_create_task=can_create_task,
     )
 
 
@@ -150,7 +147,7 @@ def create_task(project_id):
         return redirect(url_for("project_tasks.task_list", project_id=project_id))
 
     with connection.cursor() as cursor:
-        eligible = _can_create_tasks(cursor, session["user_id"])
+        eligible = has_active_task_tier(cursor, session["user_id"])
     if not eligible:
         flash(
             "Task work is available on Trial and Premium plans. Start a trial or upgrade to create tasks.",

@@ -161,7 +161,8 @@ class TaskWorkSessionTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Task work is locked", response.data)
-        self.assertIn(b"View plans", response.data)
+        self.assertIn(b"Free accounts cannot use Task work", response.data)
+        self.assertIn(b"View Trial and Premium plans", response.data)
 
     def test_free_account_cannot_start_task_by_posting_directly(self):
         project = self.log_in()

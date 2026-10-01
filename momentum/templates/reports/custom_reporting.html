@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Custom Reporting | Momentum{% endblock %}
+
+{% block content %}
+{% if feature_locked %}
+<section class="app-panel app-panel-wide time-content-panel text-center py-5" aria-labelledby="custom-reporting-locked-title">
+    <p class="display-5 mb-3" aria-hidden="true">🔒</p>
+    <h1 class="mb-2" id="custom-reporting-locked-title">Custom Reporting is locked</h1>
+    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
+        Free accounts cannot use Custom Reporting. Start a Trial or upgrade to Premium to build flexible reports and custom exports.
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+</section>
+{% else %}
+<section class="time-page-hero mb-4">
+    <p class="time-page-eyebrow mb-2">Custom reporting</p>
+    <h1 class="mb-2">Build a report around your work</h1>
+    <p class="text-muted mb-0">Choose the data you need and create exports beyond the standard CSV formats.</p>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="custom-reporting-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h2 class="h4 mb-2" id="custom-reporting-heading">Custom Reporting is available</h2>
+            <p class="mb-0 text-muted">Your {{ subscription_tier|title }} access lets you create flexible reports. Select report data and export options in the next step.</p>
+        </div>
+        <span class="badge rounded-pill text-bg-primary">{{ subscription_tier|title }}</span>
+    </div>
+    <hr>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <h3 class="h6">Standard CSV exports</h3>
+            <p class="text-muted mb-0">The existing Project timesheets and My time entries exports remain available from the Export menu.</p>
+        </div>
+        <div class="col-md-6">
+            <h3 class="h6">Next: select report data</h3>
+            <p class="text-muted mb-0">Choose projects, dates, and fields to include in a custom export.</p>
+        </div>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

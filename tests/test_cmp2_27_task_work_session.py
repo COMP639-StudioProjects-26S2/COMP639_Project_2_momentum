@@ -102,6 +102,49 @@ class TaskWorkSessionTests(unittest.TestCase):
         self.assertIn(b"View time entry #901", response.data)
         self.assertIn(b'href="/projects/8#time-entry-901"', response.data)
 
+
+    def test_overdue_badge_appears_on_unified_task_page(self):
+        project = self.log_in()
+        connection, cursor = self.connection()
+        cursor.fetchall.return_value = [
+            (
+                self.task_id,
+                "Prepare client report",
+                "Include the September data.",
+                "pending",
+                date(2026, 10, 3),
+                None,
+                "owner",
+                "member",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "premium",
+                0,
+                0,
+            )
+        ]
+        with patch(
+            "momentum.routes.task_work_sessions.get_db", return_value=connection
+        ), patch(
+            "momentum.routes.task_work_sessions._project_for_task",
+            return_value=project,
+        ), patch(
+            "momentum.routes.task_work_sessions.datetime"
+        ) as mocked_datetime:
+            mocked_datetime.now.return_value.date.return_value = date(2026, 10, 5)
+            response = self.client.get(f"/projects/{self.project_id}/task-work")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Overdue", response.data)
+        self.assertIn(b"Due 03 Oct 2026", response.data)
+        self.assertIn(b"Start task", response.data)
+
     def test_free_account_sees_locked_empty_state(self):
         project = self.log_in()
         with self.client.session_transaction() as browser_session:

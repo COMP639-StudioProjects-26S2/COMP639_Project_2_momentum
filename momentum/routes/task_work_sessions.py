@@ -8,6 +8,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, session, u
 from ..achievements import award_achievements
 from ..db import get_db
 from ..time_entry_validation import has_overlapping_time_entry
+from .project_tasks import task_is_overdue
 from .projects import accessible_project, login_required
 from .time_entries import user_time_zone
 
@@ -328,6 +329,10 @@ def task_work(project_id):
                     "tracked_duration": display_duration(row[18]),
                 }
             )
+
+    today = datetime.now(user_time_zone()).date()
+    for task in tasks:
+        task["is_overdue"] = task_is_overdue(task, today)
 
     account_tier = session.get("subscription_status", "free")
     return render_template(

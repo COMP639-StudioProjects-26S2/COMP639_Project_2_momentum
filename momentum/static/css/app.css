@@ -2836,7 +2836,7 @@ input {
 .task-work-card-in_progress { border-color: #86b9e8; }
 .task-work-card-completed { border-color: #a7d7bf; }
 .task-work-card-main { padding: 1.4rem 1.5rem; }
-.task-work-heading { display: flex; align-items: center; gap: 0.7rem; }
+.task-work-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0.7rem; }
 .task-work-card h2 { margin: 0.85rem 0 0.45rem; color: var(--momentum-ink); font-size: 1.2rem; }
 .task-work-card-main > p { margin: 0; color: var(--momentum-muted); line-height: 1.55; }
 
@@ -2850,6 +2850,7 @@ input {
 .task-status-pending { background: #edf1f5; color: #465568; }
 .task-status-in_progress { background: #e4f2ff; color: #0f5f9e; }
 .task-status-completed { background: #e7f7ef; color: #17633e; }
+.task-status-overdue { background: #fee2e2; color: #b42318; }
 .task-due { color: var(--momentum-muted); font-size: 0.8rem; }
 .task-work-meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin-top: 1rem; color: var(--momentum-muted); font-size: 0.82rem; }
 

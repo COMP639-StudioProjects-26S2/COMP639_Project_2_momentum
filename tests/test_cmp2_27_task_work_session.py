@@ -145,7 +145,7 @@ class TaskWorkSessionTests(unittest.TestCase):
         self.assertIn(b"Due 03 Oct 2026", response.data)
         self.assertIn(b"Start task", response.data)
 
-    def test_free_account_sees_locked_empty_state(self):
+    def test_free_account_sees_creation_upgrade_empty_state(self):
         project = self.log_in()
         with self.client.session_transaction() as browser_session:
             browser_session["subscription_status"] = "free"
@@ -164,7 +164,7 @@ class TaskWorkSessionTests(unittest.TestCase):
         self.assertIn(b"Free accounts cannot use Task work", response.data)
         self.assertIn(b"View Trial and Premium plans", response.data)
 
-    def test_free_account_cannot_start_task_by_posting_directly(self):
+    def test_free_collaborator_cannot_start_task_created_by_premium_member(self):
         project = self.log_in()
         with self.client.session_transaction() as browser_session:
             browser_session["subscription_status"] = "free"
@@ -174,13 +174,25 @@ class TaskWorkSessionTests(unittest.TestCase):
         ), patch(
             "momentum.routes.task_work_sessions._project_for_task",
             return_value=project,
+        ), patch(
+            "momentum.routes.task_work_sessions._task_for_update",
+            return_value=self.task(tier="premium"),
+        ), patch(
+            "momentum.routes.task_work_sessions._open_sessions_for_start",
+            return_value=[],
+        ), patch(
+            "momentum.routes.task_work_sessions.current_utc_time",
+            return_value=STARTED_AT,
         ):
             response = self.client.post(
                 f"/projects/{self.project_id}/tasks/{self.task_id}/start"
             )
 
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(cursor.execute.called)
+        self.assertFalse(
+            any("INSERT INTO todo_task_sessions" in call.args[0]
+                for call in cursor.execute.call_args_list)
+        )
         connection.commit.assert_not_called()
         connection.rollback.assert_called_once()
 

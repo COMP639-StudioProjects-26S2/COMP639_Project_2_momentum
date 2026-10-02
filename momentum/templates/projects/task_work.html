@@ -101,7 +101,7 @@
               <strong>Timer running</strong>
               <span>Started {{ task.started_at }}</span>
               <span class="task-elapsed" data-task-elapsed data-start-at="{{ task.started_at_iso }}">Calculating…</span>
-              {% if task.open_user_id == session.user_id and can_act %}
+              {% if task.open_user_id == session.user_id and can_act and not task_work_locked and task.creator_tier in ['trial', 'premium'] %}
                 <div class="task-work-button-row">
                   <form method="post" action="{{ url_for('task_work_sessions.pause_task', project_id=project.project_id, task_id=task.task_id) }}">
                     <button class="btn btn-outline-primary" type="submit">Pause</button>
@@ -113,24 +113,20 @@
               {% else %}
                 <small>In progress by {{ task.open_username }}</small>
               {% endif %}
-            {% elif task.status == 'in_progress' and task.session_count > 0 and can_act and task.creator_tier in ['trial', 'premium'] %}
+            {% elif task.status == 'in_progress' and task.session_count > 0 and can_act and not task_work_locked and task.creator_tier in ['trial', 'premium'] %}
               <span class="task-work-mark task-work-mark-paused" aria-hidden="true">Ⅱ</span>
               <strong>Paused</strong>
               <span>{{ task.tracked_duration }} recorded so far.</span>
               <form method="post" action="{{ url_for('task_work_sessions.resume_task', project_id=project.project_id, task_id=task.task_id) }}">
                 <button class="btn btn-primary" type="submit">Resume task</button>
               </form>
-            {% elif can_act and task.creator_tier in ['trial', 'premium'] %}
+            {% elif can_act and not task_work_locked and task.creator_tier in ['trial', 'premium'] %}
               <span class="task-work-mark" aria-hidden="true">▶</span>
               <strong>Ready to begin</strong>
               <span>The timer starts when you confirm.</span>
               <form method="post" action="{{ url_for('task_work_sessions.start_task', project_id=project.project_id, task_id=task.task_id) }}">
                 <button class="btn btn-primary" type="submit">Start task</button>
               </form>
-            {% elif account_tier not in ['trial', 'premium'] %}
-              <span class="task-work-mark task-work-mark-locked" aria-hidden="true">◆</span>
-              <strong>Task locked</strong>
-              <span>Your account needs Trial or Premium access.</span>
             {% elif task.creator_tier not in ['trial', 'premium'] %}
               <span class="task-work-mark task-work-mark-locked" aria-hidden="true">◆</span>
               <strong>Task locked</strong>

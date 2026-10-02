@@ -8,7 +8,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, session, u
 from ..achievements import award_achievements
 from ..db import get_db
 from ..time_entry_validation import has_overlapping_time_entry
-from .project_tasks import task_is_overdue
+from .project_tasks import has_active_task_tier, task_is_overdue
 from .projects import accessible_project, login_required
 from .time_entries import user_time_zone
 
@@ -225,7 +225,7 @@ def _database_message(error):
     if "overlap" in message:
         return "This work period overlaps another one of your time entries."
     if "subscription" in message or "trial or premium" in message:
-        return "An active Trial or Premium subscription is required to work on this task."
+        return "The task creator needs an active Trial or Premium subscription."
     if "open" in message or "unique" in message:
         return "This task or member already has an active work session."
     return "The task could not be updated. No time entry was created."
@@ -238,6 +238,13 @@ def task_work(project_id):
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
+        can_manage_tasks = (
+            project["current_user_role"] in ACTION_ROLES
+            and not project["is_archived"]
+        )
+        can_create_task = can_manage_tasks and has_active_task_tier(
+            cursor, session["user_id"]
+        )
         cursor.execute(
             """
             SELECT
@@ -334,17 +341,13 @@ def task_work(project_id):
     for task in tasks:
         task["is_overdue"] = task_is_overdue(task, today)
 
-    account_tier = session.get("subscription_status", "free")
     return render_template(
         "projects/task_work.html",
         project=project,
         tasks=tasks,
-        account_tier=account_tier,
-        can_act=(
-            project["current_user_role"] in ACTION_ROLES
-            and not project["is_archived"]
-            and account_tier in ACTIVE_TASK_TIERS
-        ),
+        account_tier=session.get("subscription_status", "free"),
+        can_act=can_manage_tasks,
+        can_create_task=can_create_task,
     )
 
 

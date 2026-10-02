@@ -48,7 +48,12 @@ class SubscriptionManagementTests(unittest.TestCase):
     def test_trial_user_sees_expiry_without_cancellation_action(self):
         row = ("trial", TRIAL_START, TRIAL_END, None, None, None, None, None)
         connection, _ = self.connection(row)
-        with patch("momentum.routes.subscription_management.get_db", return_value=connection):
+        with patch(
+            "momentum.routes.subscription_management.get_db", return_value=connection
+        ), patch("momentum.subscription_state.datetime") as mocked_datetime:
+            mocked_datetime.now.return_value = datetime(
+                2026, 9, 15, tzinfo=timezone.utc
+            )
             response = self.client.get("/subscription/manage")
         self.assertIn(b"Free Trial active", response.data)
         self.assertIn(b"01 Oct 2026", response.data)

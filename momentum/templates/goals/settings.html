@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Tracking goals | Momentum{% endblock %}
+
+{% block content %}
+<section class="goal-hero" aria-labelledby="goal-title">
+  <div>
+    <p class="goal-eyebrow">Personal momentum</p>
+    <h1 id="goal-title">Set your tracking goals</h1>
+    <p>Choose targets that fit your working rhythm. You can change or pause them whenever you need.</p>
+  </div>
+  <div class="goal-hero-mark" aria-hidden="true">
+    <span></span><span></span><span></span>
+  </div>
+</section>
+
+{% if feature_locked %}
+  <section class="goal-locked app-panel app-panel-wide">
+    <div class="goal-locked-icon" aria-hidden="true">&#127919;</div>
+    <div>
+      <h2>Personal goals require Trial or Premium</h2>
+      <p class="text-muted mb-0">
+        {% if has_existing_goals %}Your saved goals are paused and cannot be edited while your access is inactive.
+        {% else %}Start a trial or choose Premium to create daily and weekly tracking goals.{% endif %}
+      </p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View plans</a>
+  </section>
+{% else %}
+  <section class="goal-settings-panel app-panel app-panel-wide">
+    {% if errors %}
+      <div class="alert alert-danger" role="alert">
+        <p class="fw-semibold mb-1">Check your goal settings:</p>
+        <ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form method="post" id="goalSettingsForm">
+      <div class="goal-choice-grid">
+        <article class="goal-choice goal-choice-daily">
+          <div class="goal-choice-heading">
+            <span class="goal-choice-icon" aria-hidden="true">&#9728;</span>
+            <div><p>Build a rhythm</p><h2>Daily goal</h2></div>
+            <div class="form-check form-switch goal-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="daily_enabled" name="daily_enabled"{% if form.daily.enabled %} checked{% endif %}>
+              <label class="visually-hidden" for="daily_enabled">Enable daily goal</label>
+            </div>
+          </div>
+          <p class="goal-choice-copy">Set the amount of time you aim to track each day.</p>
+          <label class="form-label" for="daily_hours">Daily target</label>
+          <div class="input-group input-group-lg">
+            <input class="form-control goal-hours-input" id="daily_hours" name="daily_hours" type="number" min="0.25" max="24" step="0.25" value="{{ form.daily.hours }}" inputmode="decimal"{% if not form.daily.enabled %} disabled{% endif %}>
+            <span class="input-group-text">hours</span>
+          </div>
+          <p class="form-text mb-0">From 15 minutes up to 24 hours.</p>
+        </article>
+
+        <article class="goal-choice goal-choice-weekly">
+          <div class="goal-choice-heading">
+            <span class="goal-choice-icon" aria-hidden="true">&#128197;</span>
+            <div><p>Plan the week</p><h2>Weekly goal</h2></div>
+            <div class="form-check form-switch goal-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="weekly_enabled" name="weekly_enabled"{% if form.weekly.enabled %} checked{% endif %}>
+              <label class="visually-hidden" for="weekly_enabled">Enable weekly goal</label>
+            </div>
+          </div>
+          <p class="goal-choice-copy">Choose a flexible total to work toward across the week.</p>
+          <label class="form-label" for="weekly_hours">Weekly target</label>
+          <div class="input-group input-group-lg">
+            <input class="form-control goal-hours-input" id="weekly_hours" name="weekly_hours" type="number" min="0.25" max="168" step="0.25" value="{{ form.weekly.hours }}" inputmode="decimal"{% if not form.weekly.enabled %} disabled{% endif %}>
+            <span class="input-group-text">hours</span>
+          </div>
+          <p class="form-text mb-0">From 15 minutes up to 168 hours.</p>
+        </article>
+      </div>
+
+      <div class="goal-form-footer">
+        <p><strong>Private by design.</strong> Only you can see or change these goals.</p>
+        <button class="btn btn-primary btn-lg" type="submit">Save goal settings</button>
+      </div>
+    </form>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  document.querySelectorAll(".goal-switch input").forEach((toggle) => {
+    const input = document.getElementById(toggle.id.replace("_enabled", "_hours"));
+    const syncGoalInput = () => {
+      input.disabled = !toggle.checked;
+      if (toggle.checked && !input.value) input.value = toggle.id.startsWith("daily") ? "1" : "5";
+    };
+    toggle.addEventListener("change", syncGoalInput);
+    syncGoalInput();
+  });
+</script>
+{% endblock %}

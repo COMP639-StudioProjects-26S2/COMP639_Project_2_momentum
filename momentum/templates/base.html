@@ -148,6 +148,7 @@
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'tracking_goals.settings' %} active{% endif %}" href="{{ url_for('tracking_goals.settings') }}">Tracking goals</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_management.') %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_payments.') %} active{% endif %}" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a></li>
                     <li><hr class="dropdown-divider"></li>

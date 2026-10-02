@@ -74,7 +74,7 @@
 
                 <li class="nav-item dropdown">
                   <button
-                    class="nav-link dropdown-toggle{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet') %} active{% endif %}"
+                    class="nav-link dropdown-toggle{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet', 'timesheet_export.printable_timesheet') %} active{% endif %}"
                     type="button"
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
@@ -90,6 +90,12 @@
                       <a class="dropdown-item{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.export_timesheet') }}">
                         <span class="dropdown-item-title">My time entries</span>
                         <span class="dropdown-item-description">Preview or download by timestamp</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="dropdown-item{% if current_endpoint == 'timesheet_export.printable_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.printable_timesheet') }}">
+                        <span class="dropdown-item-title">Printable timesheet</span>
+                        <span class="dropdown-item-description">Preview, print or download PDF</span>
                       </a>
                     </li>
                   </ul>
@@ -167,7 +173,8 @@
       ) %}
       {% set export_view_endpoints = (
         'reports.export_timesheet',
-        'timesheet_export.export_timesheet'
+        'timesheet_export.export_timesheet',
+        'timesheet_export.printable_timesheet'
       ) %}
 
       {% if current_endpoint in time_view_endpoints %}
@@ -200,6 +207,11 @@
             href="{{ url_for('timesheet_export.export_timesheet') }}"
             {% if current_endpoint == 'timesheet_export.export_timesheet' %}aria-current="page"{% endif %}
           >My time entries</a>
+          <a
+            class="view-tab{% if current_endpoint == 'timesheet_export.printable_timesheet' %} active{% endif %}"
+            href="{{ url_for('timesheet_export.printable_timesheet') }}"
+            {% if current_endpoint == 'timesheet_export.printable_timesheet' %}aria-current="page"{% endif %}
+          >Printable</a>
         </nav>
       {% endif %}
 

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Printable timesheet | Momentum{% endblock %}
+
+{% block content %}
+<section class="time-page-hero mb-4">
+  <p class="time-page-eyebrow mb-2">Trial and Premium</p>
+  <h1 class="mb-2">Generate a printable timesheet</h1>
+  <p class="text-muted mb-0">
+    Choose projects and an inclusive date range, then preview the client-ready record before printing or downloading it.
+  </p>
+</section>
+
+{% if feature_locked %}
+  <section class="app-panel app-panel-wide time-content-panel">
+    <h2 class="h4">Printable timesheets require Trial or Premium</h2>
+    <p class="text-muted">Start a trial or choose a Premium plan to generate HTML and PDF timesheets.</p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+  </section>
+{% else %}
+  <section class="app-panel app-panel-wide time-content-panel">
+    {% if errors %}
+      <div class="alert alert-danger" role="alert">
+        <p class="fw-semibold mb-1">Check the timesheet details:</p>
+        <ul class="mb-0">
+          {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form method="post">
+      <fieldset class="printable-form-section">
+        <div class="printable-section-heading">
+          <div>
+            <legend class="h5 mb-1">Projects</legend>
+            <p class="form-text mt-0 mb-0">Select one or more projects you can access.</p>
+          </div>
+          <span class="printable-step" aria-hidden="true">1</span>
+        </div>
+        {% if projects %}
+          <div class="row g-2 printable-project-grid">
+            {% for project in projects %}
+              <div class="col-12 col-md-6">
+                <div class="form-check printable-project-option">
+                  <input
+                    class="form-check-input"
+                    id="project-{{ project.project_id }}"
+                    name="project_ids"
+                    type="checkbox"
+                    value="{{ project.project_id }}"
+                    {% if project.project_id in form.project_ids %}checked{% endif %}
+                  >
+                  <label class="form-check-label" for="project-{{ project.project_id }}">
+                    <span class="printable-project-name">{{ project.name }}</span>
+                    <span class="printable-selected-label">Selected</span>
+                  </label>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="alert alert-info">You do not currently have any projects available for a timesheet.</div>
+        {% endif %}
+      </fieldset>
+
+      <fieldset class="printable-form-section printable-date-section">
+        <div class="printable-section-heading">
+          <div>
+            <legend class="h5 mb-1">Reporting period</legend>
+            <p class="form-text mt-0 mb-0">Both the start and end dates are included.</p>
+          </div>
+          <span class="printable-step" aria-hidden="true">2</span>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="start_date">Start date</label>
+            <input class="form-control" id="start_date" name="start_date" type="date" value="{{ form.start_date }}" required>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="end_date">End date</label>
+            <input class="form-control" id="end_date" name="end_date" type="date" value="{{ form.end_date }}" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="export-form-actions mt-4">
+        <button class="btn btn-primary" type="submit" name="action" value="preview" {% if not projects %}disabled{% endif %}>Preview timesheet</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('time_entries.overall_timeline') }}">Back to timeline</a>
+      </div>
+    </form>
+  </section>
+
+  {% if report %}
+    <section class="app-panel app-panel-wide time-content-panel mt-4" aria-labelledby="timesheet-preview-heading">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h4 mb-0" id="timesheet-preview-heading">Timesheet preview</h2>
+        <div class="d-flex flex-wrap gap-2">
+          <form method="post" target="_blank">
+            {% for project_id in form.project_ids %}<input type="hidden" name="project_ids" value="{{ project_id }}">{% endfor %}
+            <input type="hidden" name="start_date" value="{{ form.start_date }}">
+            <input type="hidden" name="end_date" value="{{ form.end_date }}">
+            <button class="btn btn-outline-primary" type="submit" name="action" value="html">Open printable HTML</button>
+          </form>
+          <form method="post">
+            {% for project_id in form.project_ids %}<input type="hidden" name="project_ids" value="{{ project_id }}">{% endfor %}
+            <input type="hidden" name="start_date" value="{{ form.start_date }}">
+            <input type="hidden" name="end_date" value="{{ form.end_date }}">
+            <button class="btn btn-primary" type="submit" name="action" value="pdf">Download PDF</button>
+          </form>
+        </div>
+      </div>
+      {% include "time_entries/_printable_report.html" %}
+    </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

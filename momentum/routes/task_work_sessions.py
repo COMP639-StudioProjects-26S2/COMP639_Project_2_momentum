@@ -266,7 +266,9 @@ def task_work(project_id):
                 latest_entry.end_timestamp,
                 subscription_tier_at(task.created_by_user_id),
                 tracked.session_count,
-                tracked.total_seconds
+                tracked.total_seconds,
+                task.created_by_user_id,
+                task.assigned_to_user_id
             FROM todo_tasks AS task
             INNER JOIN users AS creator
                 ON creator.user_id = task.created_by_user_id
@@ -334,12 +336,21 @@ def task_work(project_id):
                     "creator_tier": row[16],
                     "session_count": row[17],
                     "tracked_duration": display_duration(row[18]),
+                    "created_by_user_id": row[19] if len(row) > 19 else None,
+                    "assigned_to_user_id": row[20] if len(row) > 20 else None,
                 }
             )
 
     today = datetime.now(user_time_zone()).date()
     for task in tasks:
         task["is_overdue"] = task_is_overdue(task, today)
+        task["can_manage"] = can_manage_tasks and (
+            project["current_user_role"] == "owner"
+            or task["created_by_user_id"] == session["user_id"]
+        )
+        task["can_edit"] = (
+            task["can_manage"] and task["creator_tier"] in ACTIVE_TASK_TIERS
+        )
 
     return render_template(
         "projects/task_work.html",

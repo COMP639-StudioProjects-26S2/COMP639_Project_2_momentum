@@ -73,14 +73,36 @@
             </div>
             <h2>{{ task.title }}</h2>
             <p>{{ task.description }}</p>
-            <div class="task-work-meta">
-              <span>Created by <strong>{{ task.creator }}</strong></span>
-              {% if task.assignee %}<span>Assigned to <strong>{{ task.assignee }}</strong></span>{% endif %}
-              <span>
-                <strong>{{ task.tracked_duration }}</strong> tracked across
-                {{ task.session_count }} recorded session{% if task.session_count != 1 %}s{% endif %}
-              </span>
+            <div class="task-work-details">
+              <div class="task-work-detail">
+                <span class="task-work-detail-label">Task owner</span>
+                <strong>{{ task.creator }}</strong>
+                <small>Created and manages this task</small>
+              </div>
+              <div class="task-work-detail task-work-detail-assignee">
+                <span class="task-work-detail-label">
+                  Assignee
+                  <span class="task-assignee-help" title="The assignee is the primary person responsible. Assignment does not change project roles or prevent other Owners and Collaborators from tracking time." aria-label="Assignment does not change project roles">?</span>
+                </span>
+                <strong>{{ task.assignee or 'Unassigned' }}</strong>
+                <small>Primary responsibility; project roles stay the same</small>
+              </div>
+              <div class="task-work-detail">
+                <span class="task-work-detail-label">Tracked time</span>
+                <strong>{{ task.tracked_duration }}</strong>
+                <small>{{ task.session_count }} recorded session{% if task.session_count != 1 %}s{% endif %}</small>
+              </div>
             </div>
+            {% if task.can_manage %}
+              <div class="task-management-actions mt-3">
+                {% if task.can_edit %}
+                  <a class="btn btn-sm btn-outline-primary" href="{{ url_for('project_tasks.edit_task', project_id=project.project_id, task_id=task.task_id) }}">Edit &amp; assign</a>
+                {% endif %}
+                <form method="post" action="{{ url_for('project_tasks.delete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Delete this task? Existing completed time entries will remain.');">
+                  <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                </form>
+              </div>
+            {% endif %}
           </div>
 
           <aside class="task-work-action">

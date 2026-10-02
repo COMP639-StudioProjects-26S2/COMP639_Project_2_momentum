@@ -32,7 +32,7 @@ class CustomReportingAccessTests(unittest.TestCase):
             response = self.client.get("/reports/custom")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Custom Reporting is available", response.data)
+        self.assertIn(b"Custom Reporting", response.data)
         self.assertIn(b"Trial", response.data)
 
     def test_active_premium_user_can_open_custom_reporting(self):

@@ -3,41 +3,70 @@
 {% block title %}Custom Reporting | Momentum{% endblock %}
 
 {% block content %}
-{% if feature_locked %}
-<section class="app-panel app-panel-wide time-content-panel text-center py-5" aria-labelledby="custom-reporting-locked-title">
-    <p class="display-5 mb-3" aria-hidden="true">🔒</p>
-    <h1 class="mb-2" id="custom-reporting-locked-title">Custom Reporting is locked</h1>
-    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
-        Free accounts cannot use Custom Reporting. Start a Trial or upgrade to Premium to build flexible reports and custom exports.
-    </p>
-    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
-</section>
-{% else %}
 <section class="time-page-hero mb-4">
     <p class="time-page-eyebrow mb-2">Custom reporting</p>
     <h1 class="mb-2">Build a report around your work</h1>
-    <p class="text-muted mb-0">Choose the data you need and create exports beyond the standard CSV formats.</p>
+    <p class="text-muted mb-0">Select authorised projects and an inclusive date range for a detailed CSV export.</p>
 </section>
 
-<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="custom-reporting-heading">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+<section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="custom-reporting-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
-            <h2 class="h4 mb-2" id="custom-reporting-heading">Custom Reporting is available</h2>
-            <p class="mb-0 text-muted">Your {{ subscription_tier|title }} access lets you create flexible reports. Select report data and export options in the next step.</p>
+            <h2 class="h4 mb-1" id="custom-reporting-heading">Custom Reporting</h2>
+            <p class="mb-0 text-muted">Available with your {{ subscription_tier|title }} access.</p>
         </div>
         <span class="badge rounded-pill text-bg-primary">{{ subscription_tier|title }}</span>
     </div>
-    <hr>
-    <div class="row g-3">
-        <div class="col-md-6">
-            <h3 class="h6">Standard CSV exports</h3>
-            <p class="text-muted mb-0">The existing Project timesheets and My time entries exports remain available from the Export menu.</p>
+
+    {% if errors %}
+    <div class="alert alert-danger" role="alert"><ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
+    {% endif %}
+
+    <form method="POST" id="customExportForm">
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <label for="start_date" class="form-label fw-bold">Start date</label>
+                <input type="date" class="form-control" id="start_date" name="start_date" value="{{ form_values.start_date }}" required>
+            </div>
+            <div class="col-sm-6">
+                <label for="end_date" class="form-label fw-bold">End date</label>
+                <input type="date" class="form-control" id="end_date" name="end_date" value="{{ form_values.end_date }}" required>
+            </div>
         </div>
-        <div class="col-md-6">
-            <h3 class="h6">Next: select report data</h3>
-            <p class="text-muted mb-0">Choose projects, dates, and fields to include in a custom export.</p>
+
+        <fieldset class="mb-4">
+            <legend class="form-label fw-bold">Projects to include</legend>
+            <p class="form-text mt-0">Only projects where you are an owner or collaborator are shown. Archived projects remain exportable.</p>
+            <div class="card border"><div class="card-body" style="max-height: 250px; overflow-y: auto;">
+                {% for project in projects %}
+                <div class="form-check mb-2">
+                    <input class="form-check-input custom-project-checkbox" type="checkbox" name="project_ids" value="{{ project[0] }}" id="custom_project_{{ project[0] }}"{% if project[0]|string in form_values.project_ids %} checked{% endif %}>
+                    <label class="form-check-label" for="custom_project_{{ project[0] }}">{{ project[1] }}{% if project[2] %} <span class="badge text-bg-secondary">Archived</span>{% endif %}</label>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">You do not have any projects available for custom export.</p>
+                {% endfor %}
+            </div></div>
+        </fieldset>
+
+        <div class="export-form-primary-actions">
+            <button type="submit" name="action" value="preview" class="btn btn-outline-primary">Preview selected data</button>
+            <button type="submit" name="action" value="download" class="btn btn-primary">Download custom CSV</button>
         </div>
-    </div>
+    </form>
+</section>
+
+{% if preview_entries is not none %}
+<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="preview-heading">
+    <h2 class="h4 mb-3" id="preview-heading">Selected detailed data</h2>
+    {% if preview_entries %}
+    <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Start</th><th>End</th><th>Project</th><th>Activity</th><th>Description</th><th class="text-end">Hours</th></tr></thead>
+        <tbody>{% for entry in preview_entries %}<tr><td class="text-nowrap">{{ entry[0] }}</td><td class="text-nowrap">{{ entry[1] }}</td><td>{{ entry[2] }}</td><td>{{ entry[3] }}</td><td>{{ entry[4] or "—" }}</td><td class="text-end">{{ entry[5] }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}
+    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce a CSV with headers only.</div>
+    {% endif %}
 </section>
 {% endif %}
 {% endblock %}

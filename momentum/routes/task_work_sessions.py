@@ -18,6 +18,11 @@ ACTION_ROLES = {"owner", "collaborator"}
 ACTIVE_TASK_TIERS = {"trial", "premium"}
 
 
+def account_can_use_task_work():
+    """Return whether the signed-in account may perform task actions."""
+    return session.get("subscription_status", "free") in ACTIVE_TASK_TIERS
+
+
 def current_utc_time():
     """Return a timezone-aware timestamp that PostgreSQL can store safely."""
     return datetime.now(timezone.utc)
@@ -340,6 +345,7 @@ def task_work(project_id):
         "projects/task_work.html",
         project=project,
         tasks=tasks,
+        account_tier=session.get("subscription_status", "free"),
         can_act=can_manage_tasks,
         can_create_task=can_create_task,
     )
@@ -353,6 +359,16 @@ def _begin_task_session(project_id, task_id, *, resume=False):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
+            if not account_can_use_task_work():
+                connection.rollback()
+                flash(
+                    "Task work is locked for Free accounts. Start a Free Trial "
+                    "or choose Premium to continue.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before starting task work.", "warning")
@@ -466,6 +482,16 @@ def pause_task(project_id, task_id):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
+            if not account_can_use_task_work():
+                connection.rollback()
+                flash(
+                    "Task work is locked for Free accounts. Start a Free Trial "
+                    "or choose Premium to continue.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before pausing task work.", "warning")
@@ -538,6 +564,16 @@ def complete_task(project_id, task_id):
             project = _project_for_task(cursor, project_id)
             if project["current_user_role"] not in ACTION_ROLES:
                 abort(403)
+            if not account_can_use_task_work():
+                connection.rollback()
+                flash(
+                    "Task work is locked for Free accounts. Start a Free Trial "
+                    "or choose Premium to continue.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
             if project["is_archived"]:
                 connection.rollback()
                 flash("Restore this project before completing task work.", "warning")

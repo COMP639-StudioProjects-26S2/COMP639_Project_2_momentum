@@ -132,6 +132,8 @@ class TaskRolePermissionTests(unittest.TestCase):
         self.assertFalse(cursor.execute.called)
 
     def test_role_change_takes_effect_on_the_next_request(self):
+        with self.client.session_transaction() as browser_session:
+            browser_session["subscription_status"] = "premium"
         connection, cursor = self.connection()
         with patch(
             "momentum.routes.task_work_sessions.get_db", return_value=connection

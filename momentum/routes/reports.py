@@ -4,11 +4,9 @@ import csv
 import io
 from datetime import datetime, timedelta
 
-import psycopg2
 from flask import (
     Blueprint,
     Response,
-    abort,
     flash,
     redirect,
     render_template,
@@ -16,6 +14,7 @@ from flask import (
     session,
     url_for,
 )
+import psycopg2
 
 from ..db import (
     get_csv_export_data,
@@ -31,8 +30,7 @@ bp = Blueprint("reports", __name__, url_prefix="/reports")
 
 
 # Field identifiers, labels and data positions are controlled here rather than
-# accepted from the request.  This keeps both the SQL and output schemas on a
-# small, auditable allowlist.
+# accepted from the request. This keeps output schemas on a small allowlist.
 CUSTOM_EXPORT_FIELDS = {
     "project": {"label": "Project", "index": 0},
     "user": {"label": "User", "index": 1},
@@ -42,6 +40,8 @@ CUSTOM_EXPORT_FIELDS = {
     "description": {"label": "Description", "index": 5},
     "duration": {"label": "Duration", "index": 6},
 }
+
+
 def effective_subscription_tier(user_id):
     """Return the database-calculated subscription tier for ``user_id``.
 
@@ -67,7 +67,11 @@ def custom_reporting():
     # a Free or expired account must not be able to reach this page by URL.
     tier = effective_subscription_tier(session["user_id"])
     if tier not in ("trial", "premium"):
-        abort(403)
+        return render_template(
+            "reports/custom_reporting.html",
+            subscription_tier="free",
+            feature_locked=True,
+        )
 
     user_id = session["user_id"]
     projects = get_custom_exportable_projects(user_id)
@@ -112,12 +116,7 @@ def custom_reporting():
                 selected_fields=selected_fields,
             )
 
-        return custom_csv_response(
-            entries,
-            selected_fields,
-            start_date,
-            end_date,
-        )
+        return custom_csv_response(entries, selected_fields, start_date, end_date)
 
     return render_template(
         "reports/custom_reporting.html",

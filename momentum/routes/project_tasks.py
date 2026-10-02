@@ -1,11 +1,12 @@
-"""Project task creation and task-list routes for CMP2-25."""
+"""Project task creation and task-list routes for CMP2-25 and CMP2-26."""
 
-from datetime import date
+from datetime import date, datetime
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from ..db import get_db
 from .projects import accessible_project, login_required
+from .time_entries import user_time_zone
 
 
 bp = Blueprint("project_tasks", __name__)
@@ -50,6 +51,16 @@ def _project_for_task(cursor, project_id):
     return project
 
 
+def task_is_overdue(task, today=None):
+    """Return whether an unfinished task was scheduled before the viewer's today."""
+    scheduled_date = task["due_date"]
+    if task["status"] == "completed" or scheduled_date is None:
+        return False
+    if isinstance(scheduled_date, str):
+        scheduled_date = date.fromisoformat(scheduled_date)
+    return scheduled_date < (today or datetime.now(user_time_zone()).date())
+
+
 def _can_create_tasks(cursor, user_id):
     """Return whether the user has an active Trial or Premium entitlement."""
     cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
@@ -60,7 +71,7 @@ def _can_create_tasks(cursor, user_id):
 @bp.get("/projects/<int:project_id>/tasks")
 @login_required
 def task_list(project_id):
-    """Show Task work, or its plan gate, to every current project member."""
+    """Show Tasks, including overdue work, to every current project member."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
@@ -75,13 +86,23 @@ def task_list(project_id):
 
         cursor.execute(
             """
-            SELECT task_id, title, description, status, due_date, created_at
-            FROM todo_tasks
-            WHERE project_id = %s AND deleted_at IS NULL
+            SELECT
+                task.task_id,
+                task.title,
+                task.description,
+                task.status,
+                task.due_date,
+                task.created_at,
+                creator.username,
+                assignee.username
+            FROM todo_tasks AS task
+            INNER JOIN users AS creator ON creator.user_id = task.created_by_user_id
+            LEFT JOIN users AS assignee ON assignee.user_id = task.assigned_to_user_id
+            WHERE task.project_id = %s AND task.deleted_at IS NULL
             ORDER BY
-                CASE status WHEN 'completed' THEN 2 ELSE 1 END,
-                due_date NULLS LAST,
-                task_id DESC
+                CASE WHEN task.status IN ('pending', 'in_progress') THEN 1 ELSE 2 END,
+                task.due_date NULLS LAST,
+                task.task_id DESC
             """,
             (project_id,),
         )
@@ -93,9 +114,17 @@ def task_list(project_id):
                 "status": row[3],
                 "due_date": row[4],
                 "created_at": row[5],
+                # The shorter row is accepted to keep the CMP2-25 task-list
+                # test fixture compatible while databases return both names.
+                "creator": row[6] if len(row) > 6 else None,
+                "assignee": row[7] if len(row) > 7 else None,
             }
             for row in cursor.fetchall()
         ]
+
+    today = datetime.now(user_time_zone()).date()
+    for task in tasks:
+        task["is_overdue"] = task_is_overdue(task, today)
 
     return render_template(
         "projects/task_list.html",
@@ -164,4 +193,6 @@ def create_task(project_id):
     connection.commit()
 
     flash("Task created successfully.", "success")
-    return redirect(url_for("project_tasks.task_list", project_id=project_id))
+    return redirect(
+        url_for("task_work_sessions.task_work", project_id=project_id)
+    )

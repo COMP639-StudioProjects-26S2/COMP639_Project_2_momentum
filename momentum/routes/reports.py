@@ -4,8 +4,17 @@ import csv
 import io
 from datetime import datetime, timedelta
 
+from flask import (
+    Blueprint,
+    Response,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 import psycopg2
-from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
 
 from ..db import (
     get_csv_export_data,
@@ -18,6 +27,194 @@ from ..db import (
 
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
+
+
+def effective_subscription_tier(user_id):
+    """Return the database-calculated subscription tier for ``user_id``.
+
+    The database function evaluates the current timestamp, so an expired trial
+    or subscription is treated as Free even when its stored row has not yet
+    been cleaned up by a background expiry job.
+    """
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+        row = cursor.fetchone()
+    return row[0] if row else "free"
+
+
+@bp.route("/custom", methods=["GET", "POST"])
+def custom_reporting():
+    """Select data and download a detailed, Premium-only custom CSV export."""
+    if not session.get("user_id"):
+        flash("Please log in to access Custom Reporting.", "danger")
+        return redirect(url_for("auth.login", next=request.path))
+
+    # This check is intentionally on the route rather than only in navigation:
+    # a Free or expired account must not be able to reach this page by URL.
+    tier = effective_subscription_tier(session["user_id"])
+    if tier not in ("trial", "premium"):
+        return render_template(
+            "reports/custom_reporting.html",
+            subscription_tier="free",
+            feature_locked=True,
+        )
+
+    user_id = session["user_id"]
+    projects = get_custom_exportable_projects(user_id)
+    form_values = {
+        "start_date": request.form.get("start_date", ""),
+        "end_date": request.form.get("end_date", ""),
+        "project_ids": request.form.getlist("project_ids"),
+    }
+
+    if request.method == "POST":
+        errors, selected_projects, start_date, end_date = validate_custom_export_form(
+            user_id, form_values
+        )
+        if errors:
+            return render_template(
+                "reports/custom_reporting.html",
+                subscription_tier=tier,
+                projects=projects,
+                form_values=form_values,
+                errors=errors,
+                preview_entries=None,
+            ), 400
+
+        entries = get_custom_export_data(
+            user_id, selected_projects, start_date, end_date
+        )
+        if request.form.get("action") == "preview":
+            return render_template(
+                "reports/custom_reporting.html",
+                subscription_tier=tier,
+                projects=projects,
+                form_values=form_values,
+                errors=[],
+                preview_entries=entries,
+            )
+
+        return custom_csv_response(entries, start_date, end_date)
+
+    return render_template(
+        "reports/custom_reporting.html",
+        subscription_tier=tier,
+        projects=projects,
+        form_values=form_values,
+        errors=[],
+        preview_entries=None,
+    )
+
+
+def get_custom_exportable_projects(user_id):
+    """Return projects the user can export, including accessible archives."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT p.project_id, p.name, p.archived_at IS NOT NULL AS is_archived
+            FROM projects AS p
+            INNER JOIN project_members AS pm ON pm.project_id = p.project_id
+            WHERE pm.user_id = %s AND pm.role IN ('owner', 'collaborator')
+            ORDER BY p.archived_at IS NOT NULL, LOWER(p.name), p.project_id
+            """,
+            (user_id,),
+        )
+        return cursor.fetchall()
+
+
+def valid_custom_export_projects(user_id, project_ids):
+    """Check submitted IDs again so modified form data cannot reveal records."""
+    if not project_ids:
+        return False
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT COUNT(DISTINCT pm.project_id)
+            FROM project_members AS pm
+            WHERE pm.user_id = %s
+              AND pm.role IN ('owner', 'collaborator')
+              AND pm.project_id = ANY(%s)
+            """,
+            (user_id, project_ids),
+        )
+        return cursor.fetchone()[0] == len(set(project_ids))
+
+
+def validate_custom_export_form(user_id, form_values):
+    """Validate selection and dates before any report rows are queried."""
+    errors = []
+    try:
+        project_ids = [int(value) for value in form_values["project_ids"]]
+    except ValueError:
+        project_ids = []
+        errors.append("Choose valid projects for the custom export.")
+
+    if not project_ids and not errors:
+        errors.append("Select at least one project for the custom export.")
+    elif project_ids and not valid_custom_export_projects(user_id, project_ids):
+        errors.append("You cannot export data from one or more selected projects.")
+
+    start_date = end_date = None
+    try:
+        start_date = datetime.strptime(form_values["start_date"], "%Y-%m-%d").date()
+        end_date = datetime.strptime(form_values["end_date"], "%Y-%m-%d").date()
+    except ValueError:
+        errors.append("Enter a valid start date and end date.")
+    else:
+        if end_date < start_date:
+            errors.append("End date cannot be earlier than start date.")
+
+    return errors, project_ids, start_date, end_date
+
+
+def get_custom_export_data(user_id, project_ids, start_date, end_date):
+    """Fetch only the signed-in user's selected project data, inclusively."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT
+                to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
+                to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
+                p.name,
+                te.activity,
+                te.description,
+                ROUND((EXTRACT(EPOCH FROM (te.end_timestamp - te.start_timestamp))
+                    / 3600.0)::numeric, 2)
+            FROM time_entries AS te
+            INNER JOIN projects AS p ON p.project_id = te.project_id
+            WHERE te.user_id = %s
+              AND te.project_id = ANY(%s)
+              AND te.start_timestamp >= %s
+              AND te.start_timestamp < (%s::date + INTERVAL '1 day')
+            ORDER BY te.start_timestamp, te.time_entry_id
+            """,
+            (user_id, project_ids, start_date, end_date),
+        )
+        return cursor.fetchall()
+
+
+def custom_csv_response(entries, start_date, end_date):
+    """Return detailed selected data in the existing application CSV style."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        ["Start Timestamp", "End Timestamp", "Project Name", "Activity", "Description", "Duration"]
+    )
+    writer.writerows(entries)
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": (
+                "attachment; filename="
+                f"custom_report_{start_date}_to_{end_date}.csv"
+            )
+        },
+    )
 
 
 @bp.route("/export", methods=["GET", "POST"])

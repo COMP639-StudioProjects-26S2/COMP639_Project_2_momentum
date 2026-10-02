@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Edit task | {{ project.name }} | Momentum{% endblock %}
+
+{% block content %}
+  <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}">{{ project.name }} tasks</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Edit task</li>
+    </ol>
+  </nav>
+
+  <section class="app-panel task-edit-panel">
+    <header class="mb-4">
+      <span class="task-work-eyebrow">Task owner: {{ task.creator }}</span>
+      <h1 class="mb-1">Edit and assign task</h1>
+      <p class="text-muted mb-0">Update responsibility and task details for {{ project.name }}.</p>
+    </header>
+
+    {% if errors %}
+      <div class="alert alert-danger" role="alert">
+        <ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+      <div class="mb-3">
+        <label class="form-label" for="title">Task title</label>
+        <input class="form-control" id="title" name="title" maxlength="150" required value="{{ form.get('title', '') }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="description">Description</label>
+        <textarea class="form-control" id="description" name="description" rows="4" required>{{ form.get('description', '') }}</textarea>
+      </div>
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label class="form-label" for="due_date">Due date <span class="text-muted">(optional)</span></label>
+          <input class="form-control" id="due_date" name="due_date" type="date" value="{{ form.get('due_date', '') }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="assigned_to_user_id">Assign to <span class="text-muted">(optional)</span></label>
+          <select class="form-select" id="assigned_to_user_id" name="assigned_to_user_id">
+            <option value="">Unassigned</option>
+            {% for member in assignable_members %}
+              <option value="{{ member.user_id }}" {% if form.get('assigned_to_user_id', '')|string == member.user_id|string %}selected{% endif %}>
+                {{ member.username }} — {{ member.role|title }}
+              </option>
+            {% endfor %}
+          </select>
+          <div class="form-text">
+            Assignment identifies the primary person responsible. It does not change their project role or prevent other Owners and Collaborators from tracking time. Only the project Owner and current Collaborators can be assigned.
+          </div>
+        </div>
+      </div>
+      <div class="d-flex flex-column flex-sm-row gap-2">
+        <a class="btn btn-outline-secondary" href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}">Cancel</a>
+        <button class="btn btn-primary" type="submit">Save task</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

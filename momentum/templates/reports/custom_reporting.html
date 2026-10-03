@@ -3,6 +3,16 @@
 {% block title %}Custom Reporting | Momentum{% endblock %}
 
 {% block content %}
+{% if feature_locked %}
+<section class="app-panel app-panel-wide time-content-panel text-center py-5" aria-labelledby="custom-reporting-locked-title">
+    <p class="display-5 mb-3" aria-hidden="true">&#128274;</p>
+    <h1 class="mb-2" id="custom-reporting-locked-title">Custom Reporting is locked</h1>
+    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
+        Free accounts cannot use Custom Reporting. Start a Trial or upgrade to Premium to build flexible reports and custom exports.
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+</section>
+{% else %}
 <section class="time-page-hero mb-4">
     <p class="time-page-eyebrow mb-2">Custom reporting</p>
     <h1 class="mb-2">Build a report around your work</h1>
@@ -138,6 +148,7 @@
     <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce an empty data set with the selected report settings.</div>
     {% endif %}
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}
 

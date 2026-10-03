@@ -10,7 +10,6 @@ import psycopg2
 from flask import (
     Blueprint,
     Response,
-    abort,
     flash,
     redirect,
     render_template,
@@ -78,7 +77,11 @@ def custom_reporting():
     # a Free or expired account must not be able to reach this page by URL.
     tier = effective_subscription_tier(session["user_id"])
     if tier not in ("trial", "premium"):
-        abort(403)
+        return render_template(
+            "reports/custom_reporting.html",
+            subscription_tier="free",
+            feature_locked=True,
+        )
 
     user_id = session["user_id"]
     projects = get_custom_exportable_projects(user_id)
@@ -145,9 +148,7 @@ def custom_reporting():
                 selected_projects,
             )
 
-        return custom_csv_response(
-            output_rows, output_fields, start_date, end_date
-        )
+        return custom_csv_response(output_rows, output_fields, start_date, end_date)
 
     return render_template(
         "reports/custom_reporting.html",

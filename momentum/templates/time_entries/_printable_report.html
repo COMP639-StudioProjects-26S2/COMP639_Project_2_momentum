@@ -1,0 +1,57 @@
+<header class="printable-timesheet-header">
+  <div>
+    <p class="time-page-eyebrow mb-1">Client timesheet</p>
+    <h2 class="h4 mb-1">Time spent</h2>
+    <p class="text-muted mb-0">{{ report.period }}</p>
+  </div>
+  <div class="printable-timesheet-summary">
+    <span>Total tracked duration</span>
+    <strong>{{ report.total_duration }}</strong>
+  </div>
+</header>
+
+<div class="mt-3 mb-3">
+  <strong>Projects:</strong>
+  {{ report.projects | map(attribute='name') | join(', ') }}
+</div>
+
+{% if report.entries %}
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle printable-timesheet-table mb-0">
+      <thead class="table-light">
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Start</th>
+          <th scope="col">End</th>
+          <th scope="col">Project</th>
+          <th scope="col">Activity</th>
+          <th scope="col">Description</th>
+          <th scope="col" class="text-end">Duration</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in report.entries %}
+          <tr>
+            <td class="text-nowrap">{{ entry.date }}</td>
+            <td class="text-nowrap">{{ entry.start }}</td>
+            <td class="text-nowrap">{{ entry.end }}</td>
+            <td>{{ entry.project_name }}</td>
+            <td>{{ entry.activity }}</td>
+            <td>{{ entry.description or '—' }}</td>
+            <td class="text-nowrap text-end fw-semibold">{{ entry.duration }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="6" scope="row" class="text-end">Total</th>
+          <th class="text-end">{{ report.total_duration }}</th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+{% else %}
+  <div class="alert alert-info mb-0" role="status">
+    No time entries match the selected projects and reporting period.
+  </div>
+{% endif %}

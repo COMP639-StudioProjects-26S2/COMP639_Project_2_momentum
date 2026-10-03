@@ -1,8 +1,8 @@
-"""Personal timesheet CSV export routes for US24."""
+"""Personal CSV exports and fixed-format printable timesheets."""
 
 import csv
 import io
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, Response, render_template, request, session
@@ -86,6 +86,255 @@ def display_entry(entry):
         "description": description or "",
         "duration": f"{duration_hours:.2f}",
     }
+
+
+def _printable_projects(cursor, user_id):
+    """Return every current project membership available to the user."""
+    cursor.execute(
+        """
+        SELECT p.project_id, p.name
+        FROM projects AS p
+        INNER JOIN project_members AS pm ON pm.project_id = p.project_id
+        WHERE pm.user_id = %s
+          AND p.archived_at IS NULL
+        ORDER BY LOWER(p.name), p.project_id
+        """,
+        (user_id,),
+    )
+    return [{"project_id": row[0], "name": row[1]} for row in cursor.fetchall()]
+
+
+def _has_printable_access(cursor, user_id):
+    """Enforce the active Trial/Premium requirement on the server."""
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    row = cursor.fetchone()
+    return bool(row and row[0] in {"trial", "premium"})
+
+
+def _printable_form(source):
+    """Clean and validate the deliberately fixed CMP2-39 print options."""
+    selected_ids = []
+    for value in source.getlist("project_ids"):
+        try:
+            project_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if project_id not in selected_ids:
+            selected_ids.append(project_id)
+
+    form = {
+        "project_ids": selected_ids,
+        "start_date": source.get("start_date", "").strip(),
+        "end_date": source.get("end_date", "").strip(),
+    }
+    errors = []
+    if not selected_ids:
+        errors.append("Select at least one project.")
+
+    try:
+        start_date = date.fromisoformat(form["start_date"])
+        end_date = date.fromisoformat(form["end_date"])
+    except (TypeError, ValueError):
+        errors.append("Enter a valid start and end date.")
+        return form, errors, None, None
+
+    if end_date < start_date:
+        errors.append("End date cannot be earlier than start date.")
+    return form, errors, start_date, end_date
+
+
+def _printable_entries(cursor, user_id, project_ids, start_date, end_date):
+    """Load the user's completed entries for the inclusive reporting period."""
+    start_timestamp = datetime.combine(start_date, time.min, LOCAL_TIME_ZONE)
+    end_timestamp = datetime.combine(
+        end_date + timedelta(days=1), time.min, LOCAL_TIME_ZONE
+    )
+    cursor.execute(
+        """
+        SELECT te.project_id, p.name, te.start_timestamp, te.end_timestamp,
+               te.activity, te.description
+        FROM time_entries AS te
+        INNER JOIN projects AS p ON p.project_id = te.project_id
+        WHERE te.user_id = %s
+          AND te.project_id = ANY(%s)
+          AND te.end_timestamp IS NOT NULL
+          AND te.start_timestamp >= %s
+          AND te.end_timestamp < %s
+        ORDER BY te.start_timestamp, te.time_entry_id
+        """,
+        (user_id, project_ids, start_timestamp, end_timestamp),
+    )
+    return cursor.fetchall()
+
+
+def _duration_text(total_seconds):
+    total_minutes = int(round(total_seconds / 60))
+    hours, minutes = divmod(total_minutes, 60)
+    return f"{hours}h {minutes:02d}m"
+
+
+def _printable_report(projects, rows, start_date, end_date):
+    """Build the one canonical report used by preview, HTML and PDF."""
+    entries = []
+    total_seconds = 0
+    for project_id, project_name, entry_start, entry_end, activity, description in rows:
+        seconds = (entry_end - entry_start).total_seconds()
+        total_seconds += seconds
+        if entry_start.tzinfo is not None:
+            entry_start = entry_start.astimezone(LOCAL_TIME_ZONE)
+            entry_end = entry_end.astimezone(LOCAL_TIME_ZONE)
+        entries.append(
+            {
+                "project_id": project_id,
+                "project_name": project_name,
+                "date": entry_start.strftime("%d/%m/%Y"),
+                "start": entry_start.strftime("%H:%M"),
+                "end": entry_end.strftime("%H:%M"),
+                "activity": activity,
+                "description": description or "",
+                "duration": _duration_text(seconds),
+            }
+        )
+    return {
+        "projects": projects,
+        "period": f"{start_date.strftime('%d/%m/%Y')} to {end_date.strftime('%d/%m/%Y')}",
+        "entries": entries,
+        "total_duration": _duration_text(total_seconds),
+    }
+
+
+def _pdf_escape(value):
+    return str(value).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _pdf_bytes(report):
+    """Create a small, dependency-free PDF containing the canonical report."""
+    lines = [
+        (16, "Momentum printable timesheet"),
+        (10, "Projects: " + ", ".join(project["name"] for project in report["projects"])),
+        (10, "Reporting period: " + report["period"]),
+        (10, ""),
+        (9, "Date | Time | Project | Activity | Description | Duration"),
+    ]
+    for entry in report["entries"]:
+        text = (
+            f'{entry["date"]} | {entry["start"]}-{entry["end"]} | '
+            f'{entry["project_name"]} | {entry["activity"]} | '
+            f'{entry["description"] or "-"} | {entry["duration"]}'
+        )
+        while len(text) > 105:
+            lines.append((8, text[:105]))
+            text = text[105:]
+        lines.append((8, text))
+    if not report["entries"]:
+        lines.append((9, "No time entries match this reporting period."))
+    lines.extend([(10, ""), (11, "Total tracked duration: " + report["total_duration"])])
+
+    page_chunks = [lines[index:index + 48] for index in range(0, len(lines), 48)]
+    objects = [None, None, None]
+    page_ids = []
+    for chunk in page_chunks:
+        content_parts = ["BT", "50 790 Td"]
+        for size, line in chunk:
+            content_parts.extend(
+                [f"/F1 {size} Tf", f"({_pdf_escape(line)}) Tj", "0 -15 Td"]
+            )
+        content_parts.append("ET")
+        stream = "\n".join(content_parts).encode("latin-1", "replace")
+        content_id = len(objects) + 1
+        objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        page_id = len(objects) + 1
+        page_ids.append(page_id)
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>".encode()
+        )
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    kids = " ".join(f"{page_id} 0 R" for page_id in page_ids)
+    objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>".encode()
+    objects[2] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+
+    output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode() + obj + b"\nendobj\n")
+    xref_offset = len(output)
+    output.extend(f"xref\n0 {len(objects) + 1}\n".encode())
+    output.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode())
+    output.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref_offset}\n%%EOF\n".encode()
+    )
+    return bytes(output)
+
+
+@bp.route("/printable", methods=("GET", "POST"))
+@login_required
+def printable_timesheet():
+    """Select, preview and generate a fixed-format printable timesheet."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        allowed = _has_printable_access(cursor, session["user_id"])
+        projects = _printable_projects(cursor, session["user_id"]) if allowed else []
+
+    empty_form = {"project_ids": [], "start_date": "", "end_date": ""}
+    if not allowed or request.method == "GET":
+        return render_template(
+            "time_entries/printable_form.html",
+            feature_locked=not allowed,
+            projects=projects,
+            form=empty_form,
+            errors=[],
+            report=None,
+        )
+
+    form, errors, start_date, end_date = _printable_form(request.form)
+    allowed_ids = {project["project_id"] for project in projects}
+    if any(project_id not in allowed_ids for project_id in form["project_ids"]):
+        errors.append("Select only projects you are authorised to access.")
+    selected_projects = [
+        project for project in projects if project["project_id"] in form["project_ids"]
+    ]
+    if errors:
+        return (
+            render_template(
+                "time_entries/printable_form.html",
+                feature_locked=False,
+                projects=projects,
+                form=form,
+                errors=errors,
+                report=None,
+            ),
+            400,
+        )
+
+    with connection.cursor() as cursor:
+        rows = _printable_entries(
+            cursor, session["user_id"], form["project_ids"], start_date, end_date
+        )
+    report = _printable_report(selected_projects, rows, start_date, end_date)
+    action = request.form.get("action", "preview")
+    if action == "html":
+        return render_template("time_entries/printable_output.html", report=report)
+    if action == "pdf":
+        return Response(
+            _pdf_bytes(report),
+            content_type="application/pdf",
+            headers={
+                "Content-Disposition": "attachment; filename=momentum-timesheet.pdf"
+            },
+        )
+    return render_template(
+        "time_entries/printable_form.html",
+        feature_locked=False,
+        projects=projects,
+        form=form,
+        errors=[],
+        report=report,
+    )
 
 
 @bp.route("/export", methods=("GET", "POST"))

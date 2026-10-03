@@ -93,6 +93,163 @@ body {
   }
 }
 
+/* CMP2-39 fixed-format printable timesheet. Custom column/format controls belong to CMP2-40. */
+.printable-project-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  height: 100%;
+  min-height: 3.65rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--momentum-border);
+  border-radius: 0.65rem;
+  background: #fff;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.printable-project-option:hover {
+  border-color: #9dbbd3;
+  background: #f8fbfe;
+  transform: translateY(-1px);
+}
+
+.printable-project-option:focus-within {
+  border-color: var(--momentum-blue);
+  box-shadow: 0 0 0 0.2rem rgb(23 105 170 / 14%);
+}
+
+.printable-project-option:has(.form-check-input:checked) {
+  border-color: var(--momentum-blue);
+  background: #eef6fc;
+  box-shadow: inset 3px 0 0 var(--momentum-blue);
+}
+
+.printable-project-option .form-check-input {
+  position: static;
+  float: none;
+  align-self: center;
+  justify-self: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0 !important;
+  cursor: pointer;
+}
+
+.printable-project-option .form-check-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 1.15rem;
+  margin: 0;
+  line-height: 1.15rem;
+  cursor: pointer;
+}
+
+.printable-project-name {
+  display: block;
+  overflow: hidden;
+  color: var(--momentum-ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.printable-selected-label {
+  display: none;
+  flex: 0 0 auto;
+  color: var(--momentum-blue-dark);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.printable-project-option:has(.form-check-input:checked) .printable-selected-label {
+  display: inline;
+}
+
+.printable-form-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.printable-form-section + .printable-form-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--momentum-border);
+}
+
+.printable-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.printable-step {
+  display: grid;
+  flex: 0 0 auto;
+  width: 1.8rem;
+  height: 1.8rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f2fa;
+  color: var(--momentum-blue-dark);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.printable-project-grid {
+  margin-bottom: 0;
+}
+
+.printable-date-section .form-label {
+  color: var(--momentum-ink);
+  font-weight: 650;
+}
+
+.printable-date-section .form-control {
+  min-height: 2.75rem;
+  border-color: #c8d4df;
+  background-color: #fbfcfe;
+}
+
+.printable-date-section .form-control:focus {
+  border-color: var(--momentum-blue);
+  background-color: #fff;
+  box-shadow: 0 0 0 0.2rem rgb(23 105 170 / 14%);
+}
+
+.printable-timesheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--momentum-navy);
+}
+
+.printable-timesheet-summary { text-align: right; }
+.printable-timesheet-summary span { display: block; color: var(--momentum-muted); font-size: 0.85rem; }
+.printable-timesheet-summary strong { color: var(--momentum-navy); font-size: 1.35rem; }
+.printable-timesheet-table { font-size: 0.9rem; }
+.printable-timesheet-sheet { padding: 2rem; border: 1px solid var(--momentum-border); background: #fff; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  .printable-timesheet-actions { display: none !important; }
+  .printable-timesheet-page { background: #fff !important; }
+  .printable-timesheet-page .container { max-width: none; padding: 0 !important; }
+  .printable-timesheet-sheet { padding: 0; border: 0; }
+  .printable-timesheet-table { font-size: 8.5pt; }
+  .printable-timesheet-table tr { break-inside: avoid; }
+}
+
 /* Immersive public pages */
 .immersive-page {
   min-height: 100vh;

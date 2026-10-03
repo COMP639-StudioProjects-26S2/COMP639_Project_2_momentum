@@ -3,15 +3,14 @@
 {% block title %}Tracking goals | Momentum{% endblock %}
 
 {% block content %}
+{% include "gamification/_tabs.html" %}
 <section class="goal-hero" aria-labelledby="goal-title">
   <div>
     <p class="goal-eyebrow">Personal momentum</p>
     <h1 id="goal-title">Set your tracking goals</h1>
     <p>Choose targets that fit your working rhythm. You can change or pause them whenever you need.</p>
   </div>
-  <div class="goal-hero-mark" aria-hidden="true">
-    <span></span><span></span><span></span>
-  </div>
+  <a class="btn btn-outline-primary" href="{{ url_for('tracking_goals.progress') }}">View progress</a>
 </section>
 
 {% if feature_locked %}

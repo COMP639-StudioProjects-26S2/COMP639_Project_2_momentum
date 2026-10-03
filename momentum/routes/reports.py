@@ -2,8 +2,10 @@
 
 import csv
 import io
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
+import psycopg2
 from flask import (
     Blueprint,
     Response,
@@ -14,7 +16,6 @@ from flask import (
     session,
     url_for,
 )
-import psycopg2
 
 from ..db import (
     get_csv_export_data,
@@ -27,6 +28,26 @@ from ..db import (
 
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
+
+
+# Field identifiers, labels and data positions are controlled here rather than
+# accepted from the request.  This keeps both the SQL and output schemas on a
+# small, auditable allowlist.
+CUSTOM_EXPORT_FIELDS = {
+    "project": {"label": "Project", "index": 0},
+    "user": {"label": "User", "index": 1},
+    "start_time": {"label": "Start Time", "index": 2},
+    "end_time": {"label": "End Time", "index": 3},
+    "activity": {"label": "Activity", "index": 4},
+    "description": {"label": "Description", "index": 5},
+    "duration": {"label": "Duration", "index": 6},
+}
+CUSTOM_SUMMARY_GROUPS = {
+    "project": {"label": "Project", "index": 0},
+    "activity": {"label": "Activity", "index": 4},
+    "user": {"label": "User", "index": 1},
+}
+CUSTOM_SUMMARISATIONS = ("detailed", "daily")
 
 
 def effective_subscription_tier(user_id):
@@ -45,7 +66,7 @@ def effective_subscription_tier(user_id):
 
 @bp.route("/custom", methods=["GET", "POST"])
 def custom_reporting():
-    """Select data and download a detailed, Premium-only custom CSV export."""
+    """Select data and fields for a Premium-only custom CSV export."""
     if not session.get("user_id"):
         flash("Please log in to access Custom Reporting.", "danger")
         return redirect(url_for("auth.login", next=request.path))
@@ -66,7 +87,13 @@ def custom_reporting():
         "start_date": request.form.get("start_date", ""),
         "end_date": request.form.get("end_date", ""),
         "project_ids": request.form.getlist("project_ids"),
+        "fields": request.form.getlist("fields"),
+        "summarisation": request.form.get("summarisation", "detailed"),
+        "group_by": request.form.getlist("group_by"),
     }
+
+    if request.method == "GET":
+        form_values["fields"] = list(CUSTOM_EXPORT_FIELDS)
 
     if request.method == "POST":
         errors, selected_projects, start_date, end_date = validate_custom_export_form(
@@ -80,11 +107,20 @@ def custom_reporting():
                 form_values=form_values,
                 errors=errors,
                 preview_entries=None,
+                export_fields=CUSTOM_EXPORT_FIELDS,
             ), 400
 
         entries = get_custom_export_data(
             user_id, selected_projects, start_date, end_date
         )
+        if form_values["summarisation"] == "daily":
+            output_fields, output_rows = summarise_custom_export_data(
+                entries, form_values["group_by"]
+            )
+        else:
+            output_fields = selected_custom_export_fields(form_values["fields"])
+            output_rows = custom_export_rows(entries, output_fields)
+
         if request.form.get("action") == "preview":
             return render_template(
                 "reports/custom_reporting.html",
@@ -92,10 +128,18 @@ def custom_reporting():
                 projects=projects,
                 form_values=form_values,
                 errors=[],
-                preview_entries=entries,
+                preview_entries=output_rows,
+                export_fields=CUSTOM_EXPORT_FIELDS,
+                selected_fields=output_fields,
+                output_labels=custom_output_labels(output_fields),
             )
 
-        return custom_csv_response(entries, start_date, end_date)
+        return custom_csv_response(
+            output_rows,
+            output_fields,
+            start_date,
+            end_date,
+        )
 
     return render_template(
         "reports/custom_reporting.html",
@@ -104,6 +148,7 @@ def custom_reporting():
         form_values=form_values,
         errors=[],
         preview_entries=None,
+        export_fields=CUSTOM_EXPORT_FIELDS,
     )
 
 
@@ -167,6 +212,21 @@ def validate_custom_export_form(user_id, form_values):
         if end_date < start_date:
             errors.append("End date cannot be earlier than start date.")
 
+    summarisation = form_values.get("summarisation", "detailed")
+    if summarisation not in CUSTOM_SUMMARISATIONS:
+        errors.append("Choose a supported custom report summarisation.")
+
+    group_by = form_values.get("group_by", [])
+    if any(field not in CUSTOM_SUMMARY_GROUPS for field in group_by):
+        errors.append("Choose grouping fields from the available summary fields.")
+
+    if summarisation == "detailed":
+        selected_fields = form_values.get("fields", [])
+        if not selected_fields:
+            errors.append("Select at least one field for the custom export.")
+        elif any(field not in CUSTOM_EXPORT_FIELDS for field in selected_fields):
+            errors.append("Choose fields from the available custom export fields.")
+
     return errors, project_ids, start_date, end_date
 
 
@@ -177,15 +237,17 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date):
         cursor.execute(
             """
             SELECT
+                p.name,
+                u.username,
                 to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
                 to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
-                p.name,
                 te.activity,
                 te.description,
                 ROUND((EXTRACT(EPOCH FROM (te.end_timestamp - te.start_timestamp))
-                    / 3600.0)::numeric, 2)
+                    / 3600.0)::numeric, 2)::text
             FROM time_entries AS te
             INNER JOIN projects AS p ON p.project_id = te.project_id
+            INNER JOIN users AS u ON u.user_id = te.user_id
             WHERE te.user_id = %s
               AND te.project_id = ANY(%s)
               AND te.start_timestamp >= %s
@@ -197,14 +259,72 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date):
         return cursor.fetchall()
 
 
-def custom_csv_response(entries, start_date, end_date):
-    """Return detailed selected data in the existing application CSV style."""
+def selected_custom_export_fields(submitted_fields):
+    """Return valid requested fields in the server-defined display order."""
+    submitted = set(submitted_fields)
+    return [field for field in CUSTOM_EXPORT_FIELDS if field in submitted]
+
+
+def custom_export_rows(entries, selected_fields):
+    """Project database rows onto the selected, allowlisted output fields."""
+    return [
+        [row[CUSTOM_EXPORT_FIELDS[field]["index"]] for field in selected_fields]
+        for row in entries
+    ]
+
+
+def summarise_custom_export_data(entries, submitted_groups):
+    """Aggregate entry duration by calendar day and allowlisted dimensions."""
+    groups = [field for field in CUSTOM_SUMMARY_GROUPS if field in submitted_groups]
+    totals = {}
+
+    for entry in entries:
+        if not entry[2] or not entry[3]:
+            continue
+
+        entry_start = datetime.fromisoformat(str(entry[2]))
+        entry_end = datetime.fromisoformat(str(entry[3]))
+        group_values = tuple(
+            entry[CUSTOM_SUMMARY_GROUPS[field]["index"]] for field in groups
+        )
+
+        current = entry_start
+        while current < entry_end:
+            next_midnight = (current + timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            segment_end = min(entry_end, next_midnight)
+            segment_hours = Decimal(
+                str((segment_end - current).total_seconds())
+            ) / Decimal("3600")
+            key = (current.date().isoformat(), *group_values)
+            totals[key] = totals.get(key, Decimal("0")) + segment_hours
+            current = segment_end
+
+    rows = [
+        [*key, str(duration.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))]
+        for key, duration in sorted(totals.items(), key=lambda item: item[0])
+    ]
+    return ["date", *groups, "duration"], rows
+
+
+def custom_output_labels(selected_fields):
+    """Return output labels for detailed or summarised field identifiers."""
+    labels = {"date": "Date", "duration": "Duration"}
+    labels.update(
+        {key: field["label"] for key, field in CUSTOM_EXPORT_FIELDS.items()}
+    )
+    return [labels[field] for field in selected_fields]
+
+
+def custom_csv_response(rows, selected_fields, start_date, end_date):
+    """Return selected detailed or summarised data as a CSV attachment."""
+    labels = custom_output_labels(selected_fields)
+
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(
-        ["Start Timestamp", "End Timestamp", "Project Name", "Activity", "Description", "Duration"]
-    )
-    writer.writerows(entries)
+    writer.writerow(labels)
+    writer.writerows(rows)
     return Response(
         output.getvalue(),
         mimetype="text/csv",

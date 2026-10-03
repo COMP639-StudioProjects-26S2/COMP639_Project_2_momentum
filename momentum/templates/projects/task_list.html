@@ -14,29 +14,25 @@
   {% include "projects/_view_tabs.html" %}
 
   <section class="app-panel app-panel-wide">
-    {% if task_feature_locked %}
-      <div class="text-center py-4 py-md-5">
-        <p class="fs-1 mb-3" aria-hidden="true">🔒</p>
-        <h1 class="mb-2">Tasks are locked</h1>
-        <p class="text-muted mx-auto mb-4" style="max-width: 38rem;">Free accounts cannot use Tasks. Start a Trial or upgrade to Premium to create, assign, and track tasks for {{ project.name }}.</p>
-        <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+      <div>
+        <h1 class="mb-1">Tasks</h1>
+        <p class="text-muted mb-0">Plan and track work for {{ project.name }}.</p>
       </div>
-    {% else %}
-      <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
-        <div>
-          <h1 class="mb-1">Tasks</h1>
-          <p class="text-muted mb-0">Plan and track work for {{ project.name }}.</p>
-        </div>
-        {% if project.current_user_role in ['owner', 'collaborator'] and not project.is_archived %}
-          <a class="btn btn-primary" href="{{ url_for('project_tasks.create_task', project_id=project.project_id) }}">Create task</a>
-        {% endif %}
-      </div>
-
-      {% if project.is_archived %}
-        <div class="alert alert-secondary" role="status">This project is archived, so new tasks cannot be created.</div>
+      {% if can_create_task %}
+        <a class="btn btn-primary" href="{{ url_for('project_tasks.create_task', project_id=project.project_id) }}">Create task</a>
       {% endif %}
+    </div>
 
-      {% if tasks %}
+    {% if project.is_archived %}
+      <div class="alert alert-secondary" role="status">This project is archived, so new tasks cannot be created.</div>
+    {% elif project.current_user_role in ['owner', 'collaborator'] and not can_create_task %}
+      <div class="alert alert-warning" role="status">
+        Creating tasks requires an active Trial or Premium subscription. Existing project tasks remain visible.
+      </div>
+    {% endif %}
+
+    {% if tasks %}
       <div class="table-responsive">
         <table class="table table-striped align-middle mb-0">
           <thead><tr><th scope="col">Activity</th><th scope="col">Status</th><th scope="col">Scheduled date</th><th scope="col">Creator</th><th scope="col">Assignee</th></tr></thead>
@@ -53,9 +49,8 @@
           </tbody>
         </table>
       </div>
-      {% else %}
-        <div class="alert alert-info mb-0" role="status">No tasks have been created for this project yet.</div>
-      {% endif %}
+    {% else %}
+      <div class="alert alert-info mb-0" role="status">No tasks have been created for this project yet.</div>
     {% endif %}
   </section>
 {% endblock %}

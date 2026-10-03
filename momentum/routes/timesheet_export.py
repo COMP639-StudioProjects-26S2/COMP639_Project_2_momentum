@@ -1,4 +1,4 @@
-"""Personal CSV exports and fixed-format printable timesheets."""
+"""Personal CSV exports and customisable printable timesheets."""
 
 import csv
 import io
@@ -23,6 +23,22 @@ CSV_HEADERS = [
     "Description",
     "Duration",
 ]
+
+PRINTABLE_COLUMNS = {
+    "date": {"label": "Date"},
+    "start": {"label": "Start"},
+    "end": {"label": "End"},
+    "project_name": {"label": "Project"},
+    "activity": {"label": "Activity"},
+    "description": {"label": "Description"},
+    "duration": {"label": "Duration", "numeric": True},
+}
+DEFAULT_PRINTABLE_COLUMNS = list(PRINTABLE_COLUMNS)
+PRINTABLE_FORMATS = {
+    "date_format": {"dmy", "ymd"},
+    "time_format": {"24", "12"},
+    "duration_format": {"hours_minutes", "decimal", "clock"},
+}
 
 
 def parse_local_timestamp(value):
@@ -112,7 +128,7 @@ def _has_printable_access(cursor, user_id):
 
 
 def _printable_form(source):
-    """Clean and validate the deliberately fixed CMP2-39 print options."""
+    """Clean and validate project, period and CMP2-40 display options."""
     selected_ids = []
     for value in source.getlist("project_ids"):
         try:
@@ -126,10 +142,45 @@ def _printable_form(source):
         "project_ids": selected_ids,
         "start_date": source.get("start_date", "").strip(),
         "end_date": source.get("end_date", "").strip(),
+        "columns": [],
+        "column_order": [],
+        "date_format": source.get("date_format", "dmy"),
+        "time_format": source.get("time_format", "24"),
+        "duration_format": source.get("duration_format", "hours_minutes"),
     }
     errors = []
     if not selected_ids:
         errors.append("Select at least one project.")
+
+    submitted_columns = source.getlist("columns")
+    submitted_order = source.getlist("column_order")
+    unknown_columns = set(submitted_columns + submitted_order) - set(PRINTABLE_COLUMNS)
+    if unknown_columns:
+        errors.append("Choose only available timesheet columns.")
+    selected_columns = list(dict.fromkeys(
+        column for column in submitted_columns if column in PRINTABLE_COLUMNS
+    ))
+    ordered_columns = list(dict.fromkeys(
+        column for column in submitted_order if column in selected_columns
+    ))
+    ordered_columns.extend(
+        column for column in selected_columns if column not in ordered_columns
+    )
+    form["columns"] = ordered_columns
+    form["column_order"] = list(dict.fromkeys(
+        column for column in submitted_order if column in PRINTABLE_COLUMNS
+    ))
+    form["column_order"].extend(
+        column for column in DEFAULT_PRINTABLE_COLUMNS
+        if column not in form["column_order"]
+    )
+    if not selected_columns:
+        errors.append("Select at least one column.")
+
+    for field, choices in PRINTABLE_FORMATS.items():
+        if form[field] not in choices:
+            errors.append("Choose valid date, time, and duration formats.")
+            break
 
     try:
         start_date = date.fromisoformat(form["start_date"])
@@ -167,13 +218,28 @@ def _printable_entries(cursor, user_id, project_ids, start_date, end_date):
     return cursor.fetchall()
 
 
-def _duration_text(total_seconds):
+def _duration_text(total_seconds, duration_format="hours_minutes"):
+    if duration_format == "decimal":
+        return f"{total_seconds / 3600:.2f}"
+    if duration_format == "clock":
+        hours, remainder = divmod(int(round(total_seconds)), 3600)
+        minutes, seconds = divmod(remainder, 60)
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
     total_minutes = int(round(total_seconds / 60))
     hours, minutes = divmod(total_minutes, 60)
     return f"{hours}h {minutes:02d}m"
 
 
-def _printable_report(projects, rows, start_date, end_date):
+def _time_text(value, time_format):
+    text = value.strftime("%I:%M %p") if time_format == "12" else value.strftime("%H:%M")
+    return text.lstrip("0") if time_format == "12" else text
+
+
+def _date_text(value, date_format):
+    return value.strftime("%Y-%m-%d" if date_format == "ymd" else "%d/%m/%Y")
+
+
+def _printable_report(projects, rows, start_date, end_date, form):
     """Build the one canonical report used by preview, HTML and PDF."""
     entries = []
     total_seconds = 0
@@ -187,19 +253,22 @@ def _printable_report(projects, rows, start_date, end_date):
             {
                 "project_id": project_id,
                 "project_name": project_name,
-                "date": entry_start.strftime("%d/%m/%Y"),
-                "start": entry_start.strftime("%H:%M"),
-                "end": entry_end.strftime("%H:%M"),
+                "date": _date_text(entry_start, form["date_format"]),
+                "start": _time_text(entry_start, form["time_format"]),
+                "end": _time_text(entry_end, form["time_format"]),
                 "activity": activity,
                 "description": description or "",
-                "duration": _duration_text(seconds),
+                "duration": _duration_text(seconds, form["duration_format"]),
             }
         )
     return {
         "projects": projects,
-        "period": f"{start_date.strftime('%d/%m/%Y')} to {end_date.strftime('%d/%m/%Y')}",
+        "period": f"{_date_text(start_date, form['date_format'])} to {_date_text(end_date, form['date_format'])}",
         "entries": entries,
-        "total_duration": _duration_text(total_seconds),
+        "total_duration": _duration_text(total_seconds, form["duration_format"]),
+        "columns": [
+            {"key": key, **PRINTABLE_COLUMNS[key]} for key in form["columns"]
+        ],
     }
 
 
@@ -214,13 +283,11 @@ def _pdf_bytes(report):
         (10, "Projects: " + ", ".join(project["name"] for project in report["projects"])),
         (10, "Reporting period: " + report["period"]),
         (10, ""),
-        (9, "Date | Time | Project | Activity | Description | Duration"),
+        (9, " | ".join(column["label"] for column in report["columns"])),
     ]
     for entry in report["entries"]:
-        text = (
-            f'{entry["date"]} | {entry["start"]}-{entry["end"]} | '
-            f'{entry["project_name"]} | {entry["activity"]} | '
-            f'{entry["description"] or "-"} | {entry["duration"]}'
+        text = " | ".join(
+            str(entry[column["key"]] or "-") for column in report["columns"]
         )
         while len(text) > 105:
             lines.append((8, text[:105]))
@@ -280,7 +347,16 @@ def printable_timesheet():
         allowed = _has_printable_access(cursor, session["user_id"])
         projects = _printable_projects(cursor, session["user_id"]) if allowed else []
 
-    empty_form = {"project_ids": [], "start_date": "", "end_date": ""}
+    empty_form = {
+        "project_ids": [],
+        "start_date": "",
+        "end_date": "",
+        "columns": DEFAULT_PRINTABLE_COLUMNS,
+        "column_order": DEFAULT_PRINTABLE_COLUMNS,
+        "date_format": "dmy",
+        "time_format": "24",
+        "duration_format": "hours_minutes",
+    }
     if not allowed or request.method == "GET":
         return render_template(
             "time_entries/printable_form.html",
@@ -289,6 +365,7 @@ def printable_timesheet():
             form=empty_form,
             errors=[],
             report=None,
+            printable_columns=PRINTABLE_COLUMNS,
         )
 
     form, errors, start_date, end_date = _printable_form(request.form)
@@ -307,6 +384,7 @@ def printable_timesheet():
                 form=form,
                 errors=errors,
                 report=None,
+                printable_columns=PRINTABLE_COLUMNS,
             ),
             400,
         )
@@ -315,7 +393,7 @@ def printable_timesheet():
         rows = _printable_entries(
             cursor, session["user_id"], form["project_ids"], start_date, end_date
         )
-    report = _printable_report(selected_projects, rows, start_date, end_date)
+    report = _printable_report(selected_projects, rows, start_date, end_date, form)
     action = request.form.get("action", "preview")
     if action == "html":
         return render_template("time_entries/printable_output.html", report=report)
@@ -334,6 +412,7 @@ def printable_timesheet():
         form=form,
         errors=[],
         report=report,
+        printable_columns=PRINTABLE_COLUMNS,
     )
 
 

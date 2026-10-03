@@ -83,6 +83,64 @@
         </div>
       </fieldset>
 
+      <fieldset class="printable-form-section">
+        <div class="printable-section-heading">
+          <div>
+            <legend class="h5 mb-1">Layout and formatting</legend>
+            <p class="form-text mt-0 mb-0">Choose what appears, then arrange the columns in the order your client needs.</p>
+          </div>
+          <span class="printable-step" aria-hidden="true">3</span>
+        </div>
+
+        <div class="printable-customise-grid">
+          <div>
+            <p class="printable-control-label">Timesheet columns</p>
+            <div class="printable-column-list" data-column-list>
+              {% for column_key in form.column_order %}
+                {% set column = printable_columns[column_key] %}
+                <div class="printable-column-option" data-column-row>
+                  <input type="hidden" name="column_order" value="{{ column_key }}">
+                  <div class="form-check mb-0">
+                    <input class="form-check-input" id="column-{{ column_key }}" name="columns" type="checkbox" value="{{ column_key }}" {% if column_key in form.columns %}checked{% endif %}>
+                    <label class="form-check-label fw-semibold" for="column-{{ column_key }}">{{ column.label }}</label>
+                  </div>
+                  <div class="printable-order-actions" aria-label="Move {{ column.label }} column">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-move="up" aria-label="Move {{ column.label }} up">↑</button>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-move="down" aria-label="Move {{ column.label }} down">↓</button>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+            <p class="form-text">Use the arrows to change the output order. At least one column is required.</p>
+          </div>
+
+          <div class="printable-format-stack">
+            <label class="printable-format-card">
+              <span>Date display</span>
+              <select class="form-select" name="date_format">
+                <option value="dmy" {% if form.date_format == 'dmy' %}selected{% endif %}>DD/MM/YYYY</option>
+                <option value="ymd" {% if form.date_format == 'ymd' %}selected{% endif %}>YYYY-MM-DD</option>
+              </select>
+            </label>
+            <label class="printable-format-card">
+              <span>Time display</span>
+              <select class="form-select" name="time_format">
+                <option value="24" {% if form.time_format == '24' %}selected{% endif %}>24-hour (14:30)</option>
+                <option value="12" {% if form.time_format == '12' %}selected{% endif %}>12-hour (2:30 PM)</option>
+              </select>
+            </label>
+            <label class="printable-format-card">
+              <span>Duration display</span>
+              <select class="form-select" name="duration_format">
+                <option value="hours_minutes" {% if form.duration_format == 'hours_minutes' %}selected{% endif %}>Hours and minutes (2h 45m)</option>
+                <option value="decimal" {% if form.duration_format == 'decimal' %}selected{% endif %}>Decimal hours (2.75)</option>
+                <option value="clock" {% if form.duration_format == 'clock' %}selected{% endif %}>Clock format (2:45:00)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </fieldset>
+
       <div class="export-form-actions mt-4">
         <button class="btn btn-primary" type="submit" name="action" value="preview" {% if not projects %}disabled{% endif %}>Preview timesheet</button>
         <a class="btn btn-outline-secondary" href="{{ url_for('time_entries.overall_timeline') }}">Back to timeline</a>
@@ -99,12 +157,20 @@
             {% for project_id in form.project_ids %}<input type="hidden" name="project_ids" value="{{ project_id }}">{% endfor %}
             <input type="hidden" name="start_date" value="{{ form.start_date }}">
             <input type="hidden" name="end_date" value="{{ form.end_date }}">
+            {% for column in form.columns %}<input type="hidden" name="columns" value="{{ column }}"><input type="hidden" name="column_order" value="{{ column }}">{% endfor %}
+            <input type="hidden" name="date_format" value="{{ form.date_format }}">
+            <input type="hidden" name="time_format" value="{{ form.time_format }}">
+            <input type="hidden" name="duration_format" value="{{ form.duration_format }}">
             <button class="btn btn-outline-primary" type="submit" name="action" value="html">Open printable HTML</button>
           </form>
           <form method="post">
             {% for project_id in form.project_ids %}<input type="hidden" name="project_ids" value="{{ project_id }}">{% endfor %}
             <input type="hidden" name="start_date" value="{{ form.start_date }}">
             <input type="hidden" name="end_date" value="{{ form.end_date }}">
+            {% for column in form.columns %}<input type="hidden" name="columns" value="{{ column }}"><input type="hidden" name="column_order" value="{{ column }}">{% endfor %}
+            <input type="hidden" name="date_format" value="{{ form.date_format }}">
+            <input type="hidden" name="time_format" value="{{ form.time_format }}">
+            <input type="hidden" name="duration_format" value="{{ form.duration_format }}">
             <button class="btn btn-primary" type="submit" name="action" value="pdf">Download PDF</button>
           </form>
         </div>
@@ -113,4 +179,31 @@
     </section>
   {% endif %}
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const columnList = document.querySelector("[data-column-list]");
+  if (columnList) {
+    const refreshMoveButtons = () => {
+      const rows = [...columnList.querySelectorAll("[data-column-row]")];
+      rows.forEach((row, index) => {
+        row.querySelector('[data-move="up"]').disabled = index === 0;
+        row.querySelector('[data-move="down"]').disabled = index === rows.length - 1;
+      });
+    };
+    columnList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-move]");
+      if (!button) return;
+      const row = button.closest("[data-column-row]");
+      if (button.dataset.move === "up" && row.previousElementSibling) {
+        columnList.insertBefore(row, row.previousElementSibling);
+      } else if (button.dataset.move === "down" && row.nextElementSibling) {
+        columnList.insertBefore(row.nextElementSibling, row);
+      }
+      refreshMoveButtons();
+    });
+    refreshMoveButtons();
+  }
+</script>
 {% endblock %}

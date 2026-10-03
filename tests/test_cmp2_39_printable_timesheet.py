@@ -40,7 +40,7 @@ class PrintableTimesheetTests(unittest.TestCase):
         self.assertIn(b"Project Alpha", response.data)
         self.assertIn(b'name="start_date"', response.data)
         self.assertIn(b'name="end_date"', response.data)
-        self.assertNotIn(b"Choose columns", response.data)
+        self.assertIn(b"Timesheet columns", response.data)
 
     def test_free_user_is_shown_the_plan_gate(self):
         connection, cursor = self.connection(tier="free")
@@ -64,6 +64,8 @@ class PrintableTimesheetTests(unittest.TestCase):
                     "project_ids": ["3", "4"],
                     "start_date": "2026-09-01",
                     "end_date": "2026-09-30",
+                    "columns": ["date", "start", "end", "project_name", "activity", "description", "duration"],
+                    "column_order": ["date", "start", "end", "project_name", "activity", "description", "duration"],
                     "action": "preview",
                 },
             )
@@ -85,6 +87,8 @@ class PrintableTimesheetTests(unittest.TestCase):
                     "project_ids": "999",
                     "start_date": "2026-09-01",
                     "end_date": "2026-09-30",
+                    "columns": "date",
+                    "column_order": "date",
                 },
             )
 
@@ -99,6 +103,8 @@ class PrintableTimesheetTests(unittest.TestCase):
             "project_ids": "3",
             "start_date": "2026-09-01",
             "end_date": "2026-09-30",
+            "columns": ["date", "start", "end", "project_name", "activity", "description", "duration"],
+            "column_order": ["date", "start", "end", "project_name", "activity", "description", "duration"],
         }
 
         html_connection, _ = self.connection(rows=[row])

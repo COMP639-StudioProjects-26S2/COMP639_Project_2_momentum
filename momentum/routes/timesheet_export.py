@@ -44,7 +44,12 @@ def format_csv_timestamp(value):
 
 
 def matching_entries(user_id, start_timestamp, end_timestamp):
-    """Return the signed-in user's eligible entries inside the whole period."""
+    """Export recorded work from time_entries, never planning task rows.
+
+    Closed task sessions already create ordinary time entries. Do not join or
+    filter by the task's current status: paused tasks and locked/deleted tasks
+    can still have recorded work that belongs in this export (CMP2-31).
+    """
     connection = get_db()
 
     with connection.cursor() as cursor:

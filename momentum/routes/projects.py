@@ -507,6 +507,8 @@ def export_project_entries(project_id):
         # Do not join project_members here. Historical entries created by users
         # who later left the project must remain exportable. The users table is
         # retained by the time_entries foreign key, so usernames stay available.
+        # CMP2-31: export recorded time_entries only. A task's current state
+        # must not hide its previously recorded sessions or add planning rows.
         cursor.execute(
             """
             SELECT

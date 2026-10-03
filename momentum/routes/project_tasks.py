@@ -100,6 +100,20 @@ def _can_manage_task(project, task):
     return role == "owner" or task["created_by_user_id"] == session["user_id"]
 
 
+def _can_delete_task(project, task):
+    """A locked task may be deleted by its creator or current project Owner.
+
+    _project_for_task has already checked current membership. Expiry must not
+    prevent cleanup, including when the creator is now a Viewer.
+    """
+    if task["creator_tier"] not in {"trial", "premium"}:
+        return (
+            project["current_user_role"] == "owner"
+            or task["created_by_user_id"] == session["user_id"]
+        )
+    return _can_manage_task(project, task)
+
+
 def _assignable_members(cursor, project_id):
     """Return current Owners and Collaborators as safe assignment choices."""
     cursor.execute(
@@ -303,6 +317,17 @@ def edit_task(project_id, task_id):
             if not _can_manage_task(project, task):
                 abort(403)
 
+            if task["creator_tier"] not in {"trial", "premium"}:
+                connection.rollback()
+                flash(
+                    "This task is locked because its creator no longer has "
+                    "Trial or Premium access.",
+                    "warning",
+                )
+                return redirect(
+                    url_for("task_work_sessions.task_work", project_id=project_id)
+                )
+
             assignable_members = _assignable_members(cursor, project_id)
             if request.method == "GET":
                 form = {
@@ -324,17 +349,6 @@ def edit_task(project_id, task_id):
                     form=form,
                     errors=[],
                     assignable_members=assignable_members,
-                )
-
-            if task["creator_tier"] not in {"trial", "premium"}:
-                connection.rollback()
-                flash(
-                    "This task is locked because its creator no longer has "
-                    "Trial or Premium access.",
-                    "warning",
-                )
-                return redirect(
-                    url_for("task_work_sessions.task_work", project_id=project_id)
                 )
 
             form, assignee_id, errors = _task_edit_form(
@@ -401,7 +415,7 @@ def delete_task(project_id, task_id):
         with connection.cursor() as cursor:
             project = _project_for_task(cursor, project_id)
             task = _task_for_management(cursor, project_id, task_id, lock=True)
-            if not _can_manage_task(project, task):
+            if not _can_delete_task(project, task):
                 abort(403)
             cursor.execute(
                 """

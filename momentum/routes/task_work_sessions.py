@@ -351,6 +351,14 @@ def task_work(project_id):
         task["can_edit"] = (
             task["can_manage"] and task["creator_tier"] in ACTIVE_TASK_TIERS
         )
+        task["is_locked"] = task["creator_tier"] not in ACTIVE_TASK_TIERS
+        task["can_delete"] = (
+            (task["is_locked"] or can_manage_tasks)
+            and (
+                project["current_user_role"] == "owner"
+                or task["created_by_user_id"] == session["user_id"]
+            )
+        )
 
     return render_template(
         "projects/task_work.html",

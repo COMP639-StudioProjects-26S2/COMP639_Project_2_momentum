@@ -15,7 +15,7 @@
 
   {% set task_work_locked = account_tier not in ['trial', 'premium'] %}
 
-  {% if can_act and not task_work_locked %}
+  {% if can_create_task %}
     <div class="d-flex justify-content-end mb-3">
       <a
         class="btn btn-primary"
@@ -93,20 +93,37 @@
                 <small>{{ task.session_count }} recorded session{% if task.session_count != 1 %}s{% endif %}</small>
               </div>
             </div>
-            {% if task.can_manage %}
+            {% if task.can_edit or task.can_delete %}
               <div class="task-management-actions mt-3">
                 {% if task.can_edit %}
                   <a class="btn btn-sm btn-outline-primary" href="{{ url_for('project_tasks.edit_task', project_id=project.project_id, task_id=task.task_id) }}">Edit &amp; assign</a>
+                {% else %}
+                  <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Edit &amp; assign</button>
                 {% endif %}
+                {% if task.can_delete %}
                 <form method="post" action="{{ url_for('project_tasks.delete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Delete this task? Existing completed time entries will remain.');">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
                 </form>
+                {% endif %}
               </div>
             {% endif %}
           </div>
 
           <aside class="task-work-action">
-            {% if task.status == 'completed' %}
+            {% if task.is_locked %}
+              <span class="task-work-mark task-work-mark-locked" aria-hidden="true">◆</span>
+              <strong>Task locked</strong>
+              <span>Its creator's Trial or Premium subscription has expired. Existing work records are preserved.</span>
+              {% if task.status != 'completed' %}
+                <div class="task-work-button-row">
+                  <button class="btn btn-outline-secondary" type="button" disabled>{% if task.open_session_id %}Pause{% elif task.status == 'in_progress' %}Resume task{% else %}Start task{% endif %}</button>
+                  <button class="btn btn-outline-secondary" type="button" disabled>Complete</button>
+                </div>
+              {% endif %}
+              {% if task.time_entry_id %}
+                <a href="{{ url_for('projects.view_project', project_id=project.project_id) }}#time-entry-{{ task.time_entry_id }}">View time entry #{{ task.time_entry_id }}</a>
+              {% endif %}
+            {% elif task.status == 'completed' %}
               <span class="task-work-mark task-work-mark-complete" aria-hidden="true">✓</span>
               <strong>Completed</strong>
               {% if task.completed_at %}<span>{{ task.completed_at }}</span>{% endif %}

@@ -1,0 +1,5 @@
+<nav class="gamification-tabs" aria-label="Gamification">
+  <a class="gamification-tab{% if request.endpoint == 'tracking_goals.progress' %} active{% endif %}" href="{{ url_for('tracking_goals.progress') }}"{% if request.endpoint == 'tracking_goals.progress' %} aria-current="page"{% endif %}>Goal progress</a>
+  <a class="gamification-tab{% if request.endpoint == 'tracking_goals.settings' %} active{% endif %}" href="{{ url_for('tracking_goals.settings') }}"{% if request.endpoint == 'tracking_goals.settings' %} aria-current="page"{% endif %}>Tracking goals</a>
+  <a class="gamification-tab{% if request.endpoint == 'achievement_catalogue.catalogue' %} active{% endif %}" href="{{ url_for('achievement_catalogue.catalogue') }}"{% if request.endpoint == 'achievement_catalogue.catalogue' %} aria-current="page"{% endif %}>My achievements</a>
+</nav>

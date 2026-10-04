@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Goal progress | Momentum{% endblock %}
+
+{% block content %}
+{% include "gamification/_tabs.html" %}
+<section class="goal-hero goal-progress-hero" aria-labelledby="goal-progress-title">
+  <div>
+    <p class="goal-eyebrow">Personal momentum</p>
+    <h1 id="goal-progress-title">Your goal progress</h1>
+    <p>See how today and this week are adding up, and spot any time you still need to record.</p>
+  </div>
+  <a class="btn btn-outline-primary" href="{{ url_for('tracking_goals.settings') }}">Manage goals</a>
+</section>
+
+{% if feature_locked %}
+  <section class="goal-locked app-panel app-panel-wide">
+    <div class="goal-locked-icon" aria-hidden="true">&#128274;</div>
+    <div>
+      <h2>Goal progress requires Trial or Premium</h2>
+      <p class="text-muted mb-0">Activate access to track progress toward your daily and weekly goals.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View plans</a>
+  </section>
+{% elif goals %}
+  <section class="goal-progress-grid" aria-label="Active tracking goals">
+    {% for goal in goals %}
+      <article class="goal-progress-card goal-progress-card-{{ goal.goal_type }}{% if goal.is_complete %} goal-progress-complete{% endif %}">
+        <div class="goal-progress-topline">
+          <div class="goal-progress-icon" aria-hidden="true">{% if goal.goal_type == 'daily' %}&#9728;{% else %}&#128197;{% endif %}</div>
+          <div>
+            <p>{{ goal.label }} focus</p>
+            <h2>{{ goal.label }} goal</h2>
+          </div>
+          <span class="goal-progress-state">{% if goal.is_complete %}Complete{% else %}In progress{% endif %}</span>
+        </div>
+
+        <p class="goal-progress-period">
+          {% if goal.goal_type == 'daily' %}{{ goal.period_start.strftime('%A, %d %B') }}
+          {% else %}{{ goal.period_start.strftime('%d %b') }}–{{ goal.period_display_end.strftime('%d %b') }}{% endif %}
+        </p>
+
+        <div class="goal-progress-number">
+          <strong>{{ goal.tracked_text }}</strong>
+          <span>of {{ goal.target_text }}</span>
+        </div>
+        <div class="goal-progress-track" role="progressbar" aria-label="{{ goal.label }} goal progress" aria-valuenow="{{ goal.percentage }}" aria-valuemin="0" aria-valuemax="100">
+          <span style="width: {{ goal.percentage }}%"></span>
+        </div>
+        <div class="goal-progress-percent"><span>{{ goal.percentage }}% complete</span><strong>{% if goal.is_complete %}Goal reached!{% else %}{{ goal.remaining_text }} remaining{% endif %}</strong></div>
+
+        <dl class="goal-progress-metrics">
+          <div><dt>Tracked</dt><dd>{{ goal.tracked_text }}</dd></div>
+          <div><dt>Target</dt><dd>{{ goal.target_text }}</dd></div>
+          <div><dt>Remaining</dt><dd>{{ goal.remaining_text }}</dd></div>
+        </dl>
+        {% if goal.is_complete %}
+          <p class="goal-complete-note"><span aria-hidden="true">&#10003;</span> You reached this goal. Extra time still counts toward your total without repeating the completion.</p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="app-panel app-panel-wide goal-progress-empty text-center">
+    <div class="goal-progress-empty-icon" aria-hidden="true">&#127919;</div>
+    <h2 class="h4">Set your first tracking goal</h2>
+    <p class="text-muted">Choose a daily goal, a weekly goal, or both to start measuring your momentum.</p>
+    <a class="btn btn-primary" href="{{ url_for('tracking_goals.settings') }}">Set tracking goals</a>
+  </section>
+{% endif %}
+{% endblock %}

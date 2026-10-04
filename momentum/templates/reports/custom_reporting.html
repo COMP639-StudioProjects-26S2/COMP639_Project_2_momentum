@@ -103,9 +103,35 @@
             </div></div>
         </fieldset>
 
+        <div class="mb-4">
+            <label for="export_format" class="form-label fw-bold">File format</label>
+            <select class="form-select" id="export_format" name="export_format">
+                <option value="csv"{% if form_values.export_format == "csv" %} selected{% endif %}>CSV</option>
+                <option value="json"{% if form_values.export_format == "json" %} selected{% endif %}>JSON</option>
+            </select>
+        </div>
+
+        <details class="card border mb-4">
+            <summary class="card-header fw-semibold">JSON structure and example</summary>
+            <div class="card-body">
+                <p>JSON downloads contain report settings in <code>report</code> and exported rows in <code>data</code>. Dates use <code>YYYY-MM-DD</code>, timestamps use ISO 8601 such as <code>2026-10-01T09:00:00</code>, and duration is a JSON number measured in decimal hours.</p>
+                <pre class="bg-light border rounded p-3 mb-0"><code>{
+  "report": {
+    "summarisation": "daily",
+    "group_by": ["project"],
+    "fields": ["date", "project", "duration"],
+    "duration_unit": "decimal_hours"
+  },
+  "data": [
+    {"date": "2026-10-01", "project": "Alpha", "duration": 1.5}
+  ]
+}</code></pre>
+            </div>
+        </details>
+
         <div class="export-form-primary-actions">
             <button type="submit" name="action" value="preview" class="btn btn-outline-primary">Preview selected data</button>
-            <button type="submit" name="action" value="download" class="btn btn-primary">Download custom CSV</button>
+            <button type="submit" name="action" value="download" class="btn btn-primary">Download custom report</button>
         </div>
     </form>
 </section>
@@ -119,7 +145,7 @@
         <tbody>{% for entry in preview_entries %}<tr>{% for value in entry %}<td{% if selected_fields[loop.index0] in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif selected_fields[loop.index0] == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
     </table></div>
     {% else %}
-    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce a CSV with the selected headers only.</div>
+    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce an empty data set with the selected report settings.</div>
     {% endif %}
 </section>
 {% endif %}

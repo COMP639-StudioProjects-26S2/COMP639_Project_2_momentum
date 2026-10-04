@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}My achievements | Momentum{% endblock %}
+
+{% macro achievement_card(achievement) %}
+<article class="achievement-card achievement-card-{{ achievement.status }}{% if not achievement.is_active %} achievement-card-retired{% endif %}">
+  <div class="achievement-card-topline">
+    <div class="achievement-icon-shell" aria-hidden="true">
+      <img src="{{ achievement.icon_path }}" alt="">
+      {% if achievement.is_unlocked %}<span class="achievement-check">&#10003;</span>{% endif %}
+    </div>
+    <div class="achievement-state">
+      {% if achievement.is_unlocked %}Earned
+      {% elif achievement.progress_value > 0 %}In progress
+      {% else %}Locked{% endif %}
+    </div>
+  </div>
+  <h3>{{ achievement.name }}</h3>
+  <p class="achievement-description">{{ achievement.description }}</p>
+  <div class="achievement-requirement">
+    <span>Requirement</span>
+    <strong>{{ achievement.target_value }} {{ achievement.requirement }}</strong>
+  </div>
+  {% if achievement.is_unlocked %}
+    <div class="achievement-earned-meta">
+      <span>Unlocked {{ achievement.unlocked_at.strftime('%d %b %Y') }}</span>
+      {% if not achievement.is_active %}<span class="achievement-retired-label">Retired</span>{% endif %}
+    </div>
+  {% else %}
+    <div class="achievement-progress-copy">
+      <span>{{ achievement.progress_value }} / {{ achievement.target_value }}</span>
+      <strong>{{ achievement.progress_percentage }}%</strong>
+    </div>
+    <div class="achievement-progress-track" role="progressbar" aria-label="{{ achievement.name }} progress" aria-valuenow="{{ achievement.progress_percentage }}" aria-valuemin="0" aria-valuemax="100">
+      <span style="width: {{ achievement.progress_percentage }}%"></span>
+    </div>
+  {% endif %}
+  <div class="achievement-points"><span aria-hidden="true">&#9733;</span> {{ achievement.points }} points</div>
+</article>
+{% endmacro %}
+
+{% block content %}
+<section class="achievement-hero" aria-labelledby="achievement-title">
+  <div class="achievement-hero-copy">
+    <p class="achievement-eyebrow">Momentum journey</p>
+    <h1 id="achievement-title">Your achievement trail</h1>
+    <p>Build lasting tracking habits, complete challenges, and watch your collection grow.</p>
+  </div>
+  <div class="achievement-hero-stats" aria-label="Achievement summary">
+    <div><strong>{{ earned|length }}</strong><span>Earned</span></div>
+    <div><strong>{{ total_points }}</strong><span>Points</span></div>
+    <div>
+      {% if has_active_access %}<strong>{{ completion_percentage }}%</strong><span>Complete</span>
+      {% else %}<strong>Paused</strong><span>Progress</span>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% if not has_active_access %}
+  <section class="achievement-access-note{% if had_access %} achievement-access-note-expired{% endif %}">
+    <span class="achievement-access-icon" aria-hidden="true">{% if had_access %}&#9203;{% else %}&#128274;{% endif %}</span>
+    <div>
+      {% if had_access %}
+        <h2>Your progress is paused</h2>
+        <p>Your earned achievements remain here. Renew Premium to see the active catalogue and continue making progress.</p>
+      {% else %}
+        <h2>Start your achievement journey</h2>
+        <p>Achievements are available with Trial and Premium access.</p>
+      {% endif %}
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View plans</a>
+  </section>
+{% endif %}
+
+{% if earned %}
+  <section class="achievement-section" aria-labelledby="earned-heading">
+    <div class="achievement-section-heading">
+      <div><p>Collection</p><h2 id="earned-heading">Achievements earned</h2></div>
+      <span>{{ earned|length }} collected</span>
+    </div>
+    <div class="achievement-grid">
+      {% for achievement in earned %}{{ achievement_card(achievement) }}{% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+{% if has_active_access and available %}
+  <section class="achievement-section" aria-labelledby="available-heading">
+    <div class="achievement-section-heading">
+      <div><p>Keep going</p><h2 id="available-heading">Challenges ahead</h2></div>
+      <span>{{ available|length }} to unlock</span>
+    </div>
+    <div class="achievement-grid">
+      {% for achievement in available %}{{ achievement_card(achievement) }}{% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+{% if not achievements %}
+  <section class="app-panel text-center py-5" role="status">
+    <div class="achievement-empty-icon" aria-hidden="true">&#9734;</div>
+    <h2 class="h4">No achievements earned yet</h2>
+    <p class="text-muted mb-0">Your collection will appear here when you unlock your first achievement.</p>
+  </section>
+{% endif %}
+{% endblock %}

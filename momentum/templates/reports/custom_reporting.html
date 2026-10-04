@@ -3,10 +3,20 @@
 {% block title %}Custom Reporting | Momentum{% endblock %}
 
 {% block content %}
+{% if feature_locked %}
+<section class="app-panel app-panel-wide time-content-panel text-center py-5" aria-labelledby="custom-reporting-locked-title">
+    <p class="display-5 mb-3" aria-hidden="true">&#128274;</p>
+    <h1 class="mb-2" id="custom-reporting-locked-title">Custom Reporting is locked</h1>
+    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
+        Free accounts cannot use Custom Reporting. Start a Trial or upgrade to Premium to build flexible reports and custom exports.
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+</section>
+{% else %}
 <section class="time-page-hero mb-4">
     <p class="time-page-eyebrow mb-2">Custom reporting</p>
     <h1 class="mb-2">Build a report around your work</h1>
-    <p class="text-muted mb-0">Select authorised projects and an inclusive date range for a detailed CSV export.</p>
+    <p class="text-muted mb-0">Export individual entries or summarise tracked duration by calendar day.</p>
 </section>
 
 <section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="custom-reporting-heading">
@@ -49,6 +59,50 @@
             </div></div>
         </fieldset>
 
+        <fieldset class="mb-4">
+            <legend class="form-label fw-bold">How to summarise the data</legend>
+            <div class="card border"><div class="card-body">
+                <div class="form-check mb-2">
+                    <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="detailed" id="summary_detailed"{% if form_values.summarisation == "detailed" %} checked{% endif %}>
+                    <label class="form-check-label" for="summary_detailed"><strong>Individual entries</strong><br><span class="text-muted small">No aggregation; use the selected export fields below.</span></label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="daily" id="summary_daily"{% if form_values.summarisation == "daily" %} checked{% endif %}>
+                    <label class="form-check-label" for="summary_daily"><strong>Daily totals</strong><br><span class="text-muted small">Combine duration by calendar day and optional grouping fields.</span></label>
+                </div>
+            </div></div>
+        </fieldset>
+
+        <fieldset class="mb-4" id="summary-groups">
+            <legend class="form-label fw-bold">Group daily totals by</legend>
+            <p class="form-text mt-0">Optional. With no grouping selected, the report contains one total per calendar day.</p>
+            <div class="card border"><div class="card-body"><div class="row g-2">
+                {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User")) %}
+                <div class="col-sm-4"><div class="form-check">
+                    <input class="form-check-input custom-group-checkbox" type="checkbox" name="group_by" value="{{ field_key }}" id="group_{{ field_key }}"{% if field_key in form_values.group_by %} checked{% endif %}>
+                    <label class="form-check-label" for="group_{{ field_key }}">{{ label }}</label>
+                </div></div>
+                {% endfor %}
+            </div></div></div>
+        </fieldset>
+
+        <fieldset class="mb-4" id="detailed-fields">
+            <legend class="form-label fw-bold">Fields to include</legend>
+            <p class="form-text mt-0" id="field-help">Used for individual entries. Daily totals always contain Date, every selected grouping field, and Duration.</p>
+            <div class="card border"><div class="card-body">
+                <div class="row g-2">
+                    {% for field_key, field in export_fields.items() %}
+                    <div class="col-sm-6 col-lg-4">
+                        <div class="form-check">
+                            <input class="form-check-input custom-field-checkbox" type="checkbox" name="fields" value="{{ field_key }}" id="field_{{ field_key }}"{% if field_key in form_values.fields %} checked{% endif %}>
+                            <label class="form-check-label" for="field_{{ field_key }}">{{ field.label }}</label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div></div>
+        </fieldset>
+
         <div class="export-form-primary-actions">
             <button type="submit" name="action" value="preview" class="btn btn-outline-primary">Preview selected data</button>
             <button type="submit" name="action" value="download" class="btn btn-primary">Download custom CSV</button>
@@ -58,15 +112,39 @@
 
 {% if preview_entries is not none %}
 <section class="app-panel app-panel-wide time-content-panel" aria-labelledby="preview-heading">
-    <h2 class="h4 mb-3" id="preview-heading">Selected detailed data</h2>
+    <h2 class="h4 mb-3" id="preview-heading">Report preview</h2>
     {% if preview_entries %}
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Start</th><th>End</th><th>Project</th><th>Activity</th><th>Description</th><th class="text-end">Hours</th></tr></thead>
-        <tbody>{% for entry in preview_entries %}<tr><td class="text-nowrap">{{ entry[0] }}</td><td class="text-nowrap">{{ entry[1] }}</td><td>{{ entry[2] }}</td><td>{{ entry[3] }}</td><td>{{ entry[4] or "—" }}</td><td class="text-end">{{ entry[5] }}</td></tr>{% endfor %}</tbody>
+        <thead class="table-light"><tr>{% for label in output_labels %}<th{% if selected_fields[loop.index0] == "duration" %} class="text-end"{% endif %}>{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for entry in preview_entries %}<tr>{% for value in entry %}<td{% if selected_fields[loop.index0] in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif selected_fields[loop.index0] == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
     </table></div>
     {% else %}
-    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce a CSV with headers only.</div>
+    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce a CSV with the selected headers only.</div>
     {% endif %}
 </section>
 {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const modes = document.querySelectorAll('.custom-summarisation');
+    const groups = document.querySelectorAll('.custom-group-checkbox');
+    const fields = document.querySelectorAll('.custom-field-checkbox');
+    const fieldHelp = document.getElementById('field-help');
+
+    function updateCompatibleFields() {
+      const daily = document.getElementById('summary_daily').checked;
+      groups.forEach(input => { input.disabled = !daily; });
+      fields.forEach(input => { input.disabled = daily; });
+      fieldHelp.textContent = daily
+        ? 'Detailed fields are unavailable for daily totals. The output contains Date, every selected grouping field, and Duration.'
+        : 'Only checked fields appear in the individual-entry preview and downloaded file.';
+    }
+
+    modes.forEach(input => input.addEventListener('change', updateCompatibleFields));
+    updateCompatibleFields();
+  })();
+</script>
 {% endblock %}

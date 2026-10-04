@@ -46,7 +46,7 @@ class CustomReportingAccessTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Premium", response.data)
 
-    def test_free_and_expired_users_see_an_upgrade_gate_on_direct_request(self):
+    def test_free_and_expired_users_are_blocked_on_direct_request(self):
         self.sign_in()
         for tier in ("free", None):
             with self.subTest(tier=tier), patch(
@@ -55,11 +55,7 @@ class CustomReportingAccessTests(unittest.TestCase):
             ):
                 response = self.client.get("/reports/custom")
 
-            self.assertEqual(response.status_code, 200)
-            self.assertIn(b"Custom Reporting is locked", response.data)
-            self.assertIn(b"Free accounts cannot use Custom Reporting", response.data)
-            self.assertIn(b' href="/subscription/plans"', response.data)
-            self.assertNotIn(b"Custom Reporting is available", response.data)
+            self.assertEqual(response.status_code, 403)
 
     def test_anonymous_user_is_sent_to_login(self):
         response = self.client.get("/reports/custom")

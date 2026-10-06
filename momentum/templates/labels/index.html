@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}My labels | Momentum{% endblock %}
+
+{% block content %}
+<section class="time-page-hero mb-4" aria-labelledby="labels-heading">
+  <div class="d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3">
+    <div>
+      <p class="time-page-eyebrow mb-2">Personal classification</p>
+      <h1 id="labels-heading" class="mb-2">My labels</h1>
+      <p class="text-muted mb-0">Create labels and apply several to each Time Entry.</p>
+    </div>
+    {% if not feature_locked %}<a class="btn btn-primary" href="{{ url_for('labels.create') }}">Create label</a>{% endif %}
+  </div>
+</section>
+
+{% if feature_locked %}
+  <section class="app-panel app-panel-wide time-content-panel text-center py-5 mb-4" aria-labelledby="labels-locked-heading">
+    <h2 id="labels-locked-heading" class="h3 mb-2">Label management is locked</h2>
+    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">Your existing labels remain visible, but an active Trial or Premium subscription is needed to create, rename, delete, or apply labels.</p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+  </section>
+{% endif %}
+
+<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="saved-labels-heading">
+  <h2 class="h4 mb-3" id="saved-labels-heading">Saved labels</h2>
+  {% if labels %}
+    <div class="list-group">
+      {% for label in labels %}
+        <article class="list-group-item d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+          <div><strong>{{ label.name }}</strong><span class="text-muted small ms-2">Used on {{ label.entry_count }} {{ 'entry' if label.entry_count == 1 else 'entries' }}</span></div>
+          {% if not feature_locked %}<div class="d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('labels.edit', label_id=label.label_id) }}">Rename</a><form method="post" action="{{ url_for('labels.delete', label_id=label.label_id) }}" onsubmit="return confirm('Delete this label? Your Time Entries will not be deleted.');"><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form></div>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="text-center border rounded-3 py-5 px-3 bg-body-tertiary"><h3 class="h5">No labels yet</h3><p class="text-muted mb-3">Use labels such as Client, Admin, Research, or Billable to classify your time.</p>{% if not feature_locked %}<a class="btn btn-primary" href="{{ url_for('labels.create') }}">Create your first label</a>{% endif %}</div>
+  {% endif %}
+</section>
+{% endblock %}

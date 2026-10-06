@@ -21,6 +21,7 @@
     <div class="mb-3"><label class="form-label" for="activity">Activity</label><input class="form-control" id="activity" name="activity" maxlength="150" required value="{{ form.get('activity', '') }}"></div>
     <div class="mb-4"><label class="form-label" for="description">Description <span class="text-muted">(optional)</span></label><textarea class="form-control" id="description" name="description" rows="4">{{ form.get('description', '') }}</textarea></div>
     {% include "time_entries/_metric_fields.html" %}
+    {% include "time_entries/_label_fields.html" %}
     <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save changes</button><a class="btn btn-outline-secondary" href="{{ return_url }}">Cancel</a></div>
   </form>
 </section>

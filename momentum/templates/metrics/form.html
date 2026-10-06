@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% set editing = metric is not none %}
+{% block title %}{{ 'Edit' if editing else 'Create' }} metric | Momentum{% endblock %}
+
+{% block content %}
+<nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{{ url_for('metrics.index') }}">My metrics</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ 'Edit metric' if editing else 'Create metric' }}</li>
+  </ol>
+</nav>
+
+<section class="time-page-hero mb-4" aria-labelledby="metric-form-heading">
+  <p class="time-page-eyebrow mb-2">Personal measurement</p>
+  <h1 id="metric-form-heading" class="mb-2">{{ 'Edit metric' if editing else 'Create a metric' }}</h1>
+  <p class="text-muted mb-0">Combine a clear name with the unit you will record, such as Pages written and pages.</p>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel">
+  {% if errors %}
+    <div class="alert alert-danger" role="alert" aria-labelledby="metric-errors-heading">
+      <h2 id="metric-errors-heading" class="h6">Please fix the following:</h2>
+      <ul class="mb-0">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form method="post" novalidate>
+    <div class="row g-4">
+      <div class="col-12 col-lg-6">
+          <div class="mb-3">
+            <label class="form-label" for="name">Metric name</label>
+            <input class="form-control" id="name" name="name" type="text" maxlength="100" required value="{{ form.name }}" placeholder="e.g. Pages written" autocomplete="off">
+            <div class="form-text">Use a distinct name that describes the output you measure.</div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="unit">Unit</label>
+            <input class="form-control" id="unit" name="unit" type="text" maxlength="40" required value="{{ form.unit }}" placeholder="e.g. pages" autocomplete="off">
+            <div class="form-text">This appears beside recorded values, such as 5 pages.</div>
+          </div>
+      </div>
+
+      <div class="col-12 col-lg-6">
+        <div class="mb-4 h-100">
+          <label class="form-label" for="description">Description <span class="text-muted fw-normal">(optional)</span></label>
+          <textarea class="form-control" id="description" name="description" rows="7" maxlength="1000" placeholder="Explain when this Metric should be used.">{{ form.description }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-column flex-sm-row-reverse gap-2 pt-4 border-top">
+      <button class="btn btn-primary" type="submit">{{ 'Save changes' if editing else 'Create metric' }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('metrics.index') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

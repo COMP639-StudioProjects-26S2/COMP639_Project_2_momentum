@@ -1,0 +1,287 @@
+"""CMP2-43 personal Metric definition management."""
+
+import psycopg2
+from flask import (
+    abort,
+    Blueprint,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from ..db import get_db
+from .projects import login_required
+
+
+bp = Blueprint("metrics", __name__, url_prefix="/metrics")
+ACTIVE_METRIC_TIERS = {"trial", "premium"}
+
+
+def validate_metric_form(source):
+    """Return normalized Metric fields and clear validation errors."""
+    values = {
+        "name": source.get("name", "").strip(),
+        "unit": source.get("unit", "").strip(),
+        "description": source.get("description", "").strip(),
+    }
+    errors = []
+
+    if not values["name"]:
+        errors.append("Metric name is required.")
+    elif len(values["name"]) > 100:
+        errors.append("Metric name must be 100 characters or fewer.")
+
+    if not values["unit"]:
+        errors.append("Unit is required.")
+    elif len(values["unit"]) > 40:
+        errors.append("Unit must be 40 characters or fewer.")
+
+    if len(values["description"]) > 1000:
+        errors.append("Description must be 1,000 characters or fewer.")
+
+    return values, errors
+
+
+def metric_from_row(row):
+    """Convert the shared Metric query row into presentation fields."""
+    return {
+        "metric_id": row[0],
+        "name": row[1],
+        "unit": row[2],
+        "description": row[3],
+        "archived_at": row[4],
+        "is_used": row[5],
+    }
+
+
+def _has_metric_access(cursor, user_id):
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    row = cursor.fetchone()
+    return bool(row and row[0] in ACTIVE_METRIC_TIERS)
+
+
+def _metric_for_user(cursor, metric_id, user_id):
+    """Fetch one Metric without revealing whether another user owns its id."""
+    cursor.execute(
+        """
+        SELECT md.metric_id, md.name, md.unit, md.description, md.archived_at,
+               EXISTS (
+                   SELECT 1
+                   FROM time_entry_metric_values AS value
+                   WHERE value.metric_id = md.metric_id
+               ) OR EXISTS (
+                   SELECT 1
+                   FROM todo_task_metric_targets AS target
+                   WHERE target.metric_id = md.metric_id
+               ) AS is_used
+        FROM metric_definitions AS md
+        WHERE md.metric_id = %s AND md.user_id = %s
+        """,
+        (metric_id, user_id),
+    )
+    row = cursor.fetchone()
+    return metric_from_row(row) if row is not None else None
+
+
+def _require_metric_access(cursor, user_id):
+    """Recheck the current database tier at every management boundary."""
+    if not _has_metric_access(cursor, user_id):
+        abort(403)
+
+
+@bp.get("")
+@bp.get("/")
+@login_required
+def index():
+    """List the signed-in user's active and archived Metrics."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        has_access = _has_metric_access(cursor, user_id)
+        cursor.execute(
+            """
+            SELECT md.metric_id, md.name, md.unit, md.description,
+                   md.archived_at,
+                   EXISTS (
+                       SELECT 1
+                       FROM time_entry_metric_values AS value
+                       WHERE value.metric_id = md.metric_id
+                   ) OR EXISTS (
+                       SELECT 1
+                       FROM todo_task_metric_targets AS target
+                       WHERE target.metric_id = md.metric_id
+                   ) AS is_used
+            FROM metric_definitions AS md
+            WHERE md.user_id = %s
+            ORDER BY (md.archived_at IS NOT NULL), LOWER(md.name), md.metric_id
+            """,
+            (user_id,),
+        )
+        metrics = [metric_from_row(row) for row in cursor.fetchall()]
+
+    return render_template(
+        "metrics/index.html",
+        active_metrics=[metric for metric in metrics if metric["archived_at"] is None],
+        archived_metrics=[metric for metric in metrics if metric["archived_at"] is not None],
+        feature_locked=not has_access,
+    )
+
+
+@bp.route("/new", methods=("GET", "POST"))
+@login_required
+def create():
+    """Create a Metric owned by the signed-in Trial or Premium user."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        _require_metric_access(cursor, user_id)
+
+    form = {"name": "", "unit": "", "description": ""}
+    errors = []
+    if request.method == "POST":
+        form, errors = validate_metric_form(request.form)
+        if not errors:
+            try:
+                with connection.cursor() as cursor:
+                    _require_metric_access(cursor, user_id)
+                    cursor.execute(
+                        """
+                        INSERT INTO metric_definitions
+                            (user_id, name, unit, description)
+                        VALUES (%s, %s, %s, NULLIF(%s, ''))
+                        """,
+                        (user_id, form["name"], form["unit"], form["description"]),
+                    )
+                connection.commit()
+            except psycopg2.IntegrityError:
+                connection.rollback()
+                errors.append("You already have a Metric with that name.")
+            else:
+                flash("Metric created.", "success")
+                return redirect(url_for("metrics.index"))
+
+    return render_template(
+        "metrics/form.html",
+        form=form,
+        errors=errors,
+        metric=None,
+    ), 400 if errors else 200
+
+
+@bp.route("/<int:metric_id>/edit", methods=("GET", "POST"))
+@login_required
+def edit(metric_id):
+    """Edit one active Metric owned by the signed-in user."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        metric = _metric_for_user(cursor, metric_id, user_id)
+        if metric is None:
+            abort(404)
+        _require_metric_access(cursor, user_id)
+
+    if metric["archived_at"] is not None:
+        abort(404)
+
+    form = {
+        "name": metric["name"],
+        "unit": metric["unit"],
+        "description": metric["description"] or "",
+    }
+    errors = []
+    if request.method == "POST":
+        form, errors = validate_metric_form(request.form)
+        if not errors:
+            try:
+                with connection.cursor() as cursor:
+                    _require_metric_access(cursor, user_id)
+                    cursor.execute(
+                        """
+                        UPDATE metric_definitions
+                        SET name = %s, unit = %s, description = NULLIF(%s, '')
+                        WHERE metric_id = %s AND user_id = %s
+                          AND archived_at IS NULL
+                        """,
+                        (
+                            form["name"],
+                            form["unit"],
+                            form["description"],
+                            metric_id,
+                            user_id,
+                        ),
+                    )
+                    if cursor.rowcount != 1:
+                        abort(404)
+                connection.commit()
+            except psycopg2.IntegrityError:
+                connection.rollback()
+                errors.append("You already have a Metric with that name.")
+            else:
+                flash("Metric updated.", "success")
+                return redirect(url_for("metrics.index"))
+
+    return render_template(
+        "metrics/form.html",
+        form=form,
+        errors=errors,
+        metric=metric,
+    ), 400 if errors else 200
+
+
+@bp.post("/<int:metric_id>/archive")
+@login_required
+def archive(metric_id):
+    """Archive one active Metric while preserving every historical reference."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        metric = _metric_for_user(cursor, metric_id, user_id)
+        if metric is None:
+            abort(404)
+        _require_metric_access(cursor, user_id)
+        cursor.execute(
+            """
+            UPDATE metric_definitions
+            SET archived_at = CURRENT_TIMESTAMP
+            WHERE metric_id = %s AND user_id = %s AND archived_at IS NULL
+            """,
+            (metric_id, user_id),
+        )
+    connection.commit()
+    flash("Metric archived. Its historical records remain available.", "success")
+    return redirect(url_for("metrics.index"))
+
+
+@bp.post("/<int:metric_id>/remove")
+@login_required
+def remove(metric_id):
+    """Delete an unused Metric or archive one that historical data references."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        metric = _metric_for_user(cursor, metric_id, user_id)
+        if metric is None:
+            abort(404)
+        _require_metric_access(cursor, user_id)
+        if metric["is_used"]:
+            cursor.execute(
+                """
+                UPDATE metric_definitions
+                SET archived_at = CURRENT_TIMESTAMP
+                WHERE metric_id = %s AND user_id = %s AND archived_at IS NULL
+                """,
+                (metric_id, user_id),
+            )
+            message = "Metric archived because it is used by historical records."
+        else:
+            cursor.execute(
+                "DELETE FROM metric_definitions WHERE metric_id = %s AND user_id = %s",
+                (metric_id, user_id),
+            )
+            message = "Unused Metric deleted."
+    connection.commit()
+    flash(message, "success")
+    return redirect(url_for("metrics.index"))

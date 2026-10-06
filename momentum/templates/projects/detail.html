@@ -6,7 +6,15 @@
   <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
     <ol class="breadcrumb mb-0">
       <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
-      <li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
+      {% for path_project in project_path %}
+        {% if path_project.project_id == project.project_id %}
+          <li class="breadcrumb-item active" aria-current="page">{{ path_project.name }}</li>
+        {% else %}
+          <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=path_project.project_id) }}">{{ path_project.name }}</a></li>
+        {% endif %}
+      {% else %}
+        <li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
+      {% endfor %}
     </ol>
   </nav>
 
@@ -90,6 +98,30 @@
       This project is archived. Existing members, time entries and exports remain available, but new time entries cannot be added until the owner restores it.
     </div>
   {% endif %}
+
+  <section class="app-panel app-panel-wide my-4" aria-labelledby="child-projects-heading">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+      <h2 class="h4 mb-0" id="child-projects-heading">Sub-projects</h2>
+      {% if project_role|lower == 'owner' and not project.is_archived %}
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('projects.create', parent_project_id=project.project_id) }}">Create sub-project</a>
+      {% endif %}
+    </div>
+    {% if child_projects %}
+      <ul class="list-group">
+        {% for child in child_projects %}
+          <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <a href="{{ url_for('projects.view_project', project_id=child.project_id) }}">{{ child.name }}</a>
+            <span>
+              <span class="badge role-{{ child.role }}">{{ child.role|title }}</span>
+              {% if child.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted mb-0">No accessible sub-projects.</p>
+    {% endif %}
+  </section>
 
   {% if cover_image_errors %}
     <div class="alert alert-danger" role="alert">

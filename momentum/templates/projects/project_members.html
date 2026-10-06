@@ -55,6 +55,12 @@
                   {% else %}
                     <span class="badge role-viewer">Viewer</span>
                   {% endif %}
+                  {% if member.has_inherited_access %}
+                    <span class="badge text-bg-info">Inherited</span>
+                  {% endif %}
+                  {% if member.has_direct_access and member.has_inherited_access %}
+                    <span class="visually-hidden">Also has direct access</span>
+                  {% endif %}
                 </td>
                 {% if can_manage_members %}
                   <td class="text-end">

@@ -551,7 +551,19 @@ def current_members(cursor, project_id):
     """Load the project's current members without exposing unrelated users."""
     cursor.execute(
         """
-        SELECT u.user_id, u.username, u.email, pm.role, pm.joined_at
+        SELECT u.user_id, u.username, u.email, pm.role, pm.joined_at,
+               EXISTS (
+                   SELECT 1 FROM project_member_grants g
+                   WHERE g.project_id = pm.project_id
+                     AND g.user_id = pm.user_id
+                     AND g.source_project_id = g.project_id
+               ) AS has_direct_access,
+               EXISTS (
+                   SELECT 1 FROM project_member_grants g
+                   WHERE g.project_id = pm.project_id
+                     AND g.user_id = pm.user_id
+                     AND g.source_project_id <> g.project_id
+               ) AS has_inherited_access
         FROM project_members AS pm
         INNER JOIN users AS u ON u.user_id = pm.user_id
         WHERE pm.project_id = %s
@@ -582,6 +594,8 @@ def current_members(cursor, project_id):
                 "email": email,
                 "role": str(role).lower(),
                 "joined_at": joined_at,
+                "has_direct_access": bool(row[5]) if len(row) > 5 else True,
+                "has_inherited_access": bool(row[6]) if len(row) > 6 else False,
             }
         )
     return members
@@ -1141,6 +1155,7 @@ def add_project_member(project_id):
     form = {
         "user_id": request.form.get("user_id", ""),
         "role": request.form.get("role", "").strip().lower(),
+        "share_subprojects": request.form.get("share_subprojects") == "1",
     }
     errors = []
     status_code = 200
@@ -1203,9 +1218,32 @@ def add_project_member(project_id):
                             )
                             status_code = 409
                         else:
+                            cursor.execute(
+                                """
+                                INSERT INTO project_member_grants
+                                    (source_project_id, project_id, user_id, role,
+                                     share_subprojects)
+                                VALUES (%s, %s, %s, %s, %s)
+                                ON CONFLICT (source_project_id, project_id, user_id)
+                                DO UPDATE SET role = EXCLUDED.role,
+                                              share_subprojects = EXCLUDED.share_subprojects
+                                """,
+                                (
+                                    project_id,
+                                    project_id,
+                                    target_user_id,
+                                    form["role"],
+                                    form["share_subprojects"],
+                                ),
+                            )
                             connection.commit()
+                            scope = (
+                                " and shared with all sub-projects"
+                                if form["share_subprojects"] else ""
+                            )
                             flash(
-                                f"{target_user[1]} was added as {form['role'].title()}.",
+                                f"{target_user[1]} was added as "
+                                f"{form['role'].title()}{scope}.",
                                 "success",
                             )
                             return redirect(

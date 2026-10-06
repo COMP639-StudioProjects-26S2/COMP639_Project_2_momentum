@@ -73,6 +73,21 @@
             </div>
             <h2>{{ task.title }}</h2>
             <p>{{ task.description }}</p>
+            {% if task.metric_target %}
+              <div class="task-metric-target mt-3">
+                <div>
+                  <span class="task-work-detail-label">Metric target</span>
+                  <strong>{{ task.metric_target.target_value }} {{ task.metric_target.unit }}</strong>
+                  <small>{{ task.metric_target.metric_name }}</small>
+                </div>
+                {% if task.metric_target.estimate_user_id == session.user_id and not task_work_locked %}
+                  <a
+                    class="btn btn-sm btn-outline-primary"
+                    href="{{ url_for('metrics.task_insight', project_id=project.project_id, task_id=task.task_id) }}"
+                  >View estimate &amp; AI advice</a>
+                {% endif %}
+              </div>
+            {% endif %}
             <div class="task-work-details">
               <div class="task-work-detail">
                 <span class="task-work-detail-label">Task owner</span>

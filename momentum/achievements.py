@@ -1,5 +1,9 @@
 """Automatic achievement progress and award evaluation for CMP2-14."""
 
+from flask import has_request_context, session
+
+from .streaks import WEEKDAY_STREAK_CTES
+
 
 ACHIEVEMENT_METRICS = {
     "owned_projects": "Projects owned",
@@ -40,8 +44,9 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
         # One entry event can advance several starter achievements.  Build the
         # user's local date once, then expose one progress row per measurable
         # rule so definitions remain data driven.
-        progress_sql = """
-            WITH user_entries AS (
+        progress_sql = f"""
+            WITH {WEEKDAY_STREAK_CTES},
+            user_entries AS (
                 SELECT
                     te.project_id,
                     te.start_timestamp,
@@ -51,6 +56,8 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                 FROM time_entries AS te
                 INNER JOIN users AS u ON u.user_id = te.user_id
                 WHERE te.user_id = %s
+                  AND te.end_timestamp IS NOT NULL
+                  AND te.end_timestamp > te.start_timestamp
             ),
             weekly_days AS (
                 SELECT
@@ -83,6 +90,9 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
             SELECT 'weekly_distinct_tracking_days'::VARCHAR,
                    COALESCE(MAX(active_days), 0)::NUMERIC
             FROM weekly_days
+            UNION ALL
+            SELECT 'weekday_streak'::VARCHAR, current_streak::NUMERIC
+            FROM streak_summary
         """
 
     # Use a cursor owned by this helper so callers can evaluate from any route
@@ -102,6 +112,7 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                     ad.achievement_id,
                     ad.name,
                     ad.points,
+                    ad.icon_path,
                     cp.progress_value,
                     ad.target_value,
                     (ua.unlocked_at IS NOT NULL) AS was_unlocked
@@ -116,7 +127,7 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                   AND ad.is_active
             ),
             newly_unlocked AS (
-                SELECT achievement_id, name, points
+                SELECT achievement_id, name, points, icon_path
                 FROM candidates
                 WHERE NOT was_unlocked AND progress_value >= target_value
             ),
@@ -146,17 +157,37 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                     )
                 RETURNING achievement_id
             )
-            SELECT nu.achievement_id, nu.name, nu.points
+            SELECT nu.achievement_id, nu.name, nu.points, nu.icon_path
             FROM newly_unlocked AS nu
             INNER JOIN progress_update AS pu
               ON pu.achievement_id = nu.achievement_id
             ORDER BY nu.achievement_id
             """,
-            (user_id, user_id, user_id, user_id, project_id),
+            (
+                (user_id, user_id, user_id, user_id, user_id, user_id, project_id)
+                if trigger_type == "completed_time_entries"
+                else (user_id, user_id, user_id, user_id, project_id)
+            ),
         )
-        return [
-            {"achievement_id": row[0], "name": row[1], "points": row[2]}
+        unlocked = [
+            {
+                "achievement_id": row[0],
+                "name": row[1],
+                "points": row[2],
+                "icon_path": row[3] if len(row) > 3 else None,
+            }
             for row in cursor.fetchall()
         ]
+        if (
+            unlocked
+            and has_request_context()
+            and session.get("user_id") == user_id
+        ):
+            latest = unlocked[-1]
+            session["recent_achievement"] = {
+                "name": latest["name"],
+                "icon_path": latest["icon_path"],
+            }
+        return unlocked
     finally:
         cursor.close()

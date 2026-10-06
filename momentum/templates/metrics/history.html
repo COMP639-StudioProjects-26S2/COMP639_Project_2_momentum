@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Metric history | Momentum{% endblock %}
+
+{% block content %}
+<nav class="page-return-nav" aria-label="Return to My Metrics">
+  <a class="page-return-link" href="{{ url_for('metrics.index') }}">
+    <span class="page-return-arrow" aria-hidden="true">&larr;</span>
+    <span>Back to My Metrics</span>
+  </a>
+</nav>
+
+<section class="time-page-hero mb-4" aria-labelledby="metric-history-heading">
+  <div class="d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3">
+    <div>
+      <p class="time-page-eyebrow mb-2">Productivity history</p>
+      <h1 id="metric-history-heading" class="mb-2">Metric performance</h1>
+      <p class="text-muted mb-0">Review measured output and the rate achieved during each Time Entry.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('metrics.index') }}">Manage Metrics</a>
+  </div>
+</section>
+
+{% if metrics %}
+  <section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="history-filter-heading">
+    <div class="metric-history-filter">
+      <div class="metric-history-filter-copy">
+        <h2 class="mb-1" id="history-filter-heading">Choose a Metric</h2>
+        <p class="mb-0">Active and archived Metrics with historical records are available here.</p>
+      </div>
+      <form method="get" class="metric-history-select-form">
+        <label class="visually-hidden" for="history-metric-id">Metric</label>
+        <select class="form-select" id="history-metric-id" name="metric_id">
+          {% for metric in metrics %}
+            <option value="{{ metric.metric_id }}" {% if selected_metric and metric.metric_id == selected_metric.metric_id %}selected{% endif %}>
+              {{ metric.name }} ({{ metric.unit }}){% if metric.archived_at %} — Archived{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-primary" type="submit">View history</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="app-panel app-panel-wide time-content-panel" aria-labelledby="history-results-heading">
+    <div class="metric-history-overview">
+      <div class="metric-history-title">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <h2 class="h4 mb-0" id="history-results-heading">{{ selected_metric.name }}</h2>
+          {% if selected_metric.archived_at %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
+        </div>
+      </div>
+      <dl class="metric-history-summary" aria-label="{{ selected_metric.name }} summary">
+        <div>
+          <dt>Entries</dt>
+          <dd>{{ summary.entry_count }}</dd>
+        </div>
+        <div>
+          <dt>Total output</dt>
+          <dd>{{ summary.total_quantity }} {{ selected_metric.unit }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    {% if entries %}
+      <div class="table-responsive">
+        <table class="table metric-history-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Project</th>
+              <th scope="col">Activity</th>
+              <th scope="col" class="text-end">Quantity</th>
+              <th scope="col" class="text-end">Duration</th>
+              <th scope="col" class="text-end">Productivity rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries %}
+              <tr>
+                <td class="text-nowrap">{{ entry.date }}</td>
+                <td>{{ entry.project_name }}</td>
+                <td><strong>{{ entry.activity }}</strong></td>
+                <td class="text-end text-nowrap">{{ entry.quantity }} {{ entry.unit }}</td>
+                <td class="text-end text-nowrap">{{ entry.duration_hours }} hours</td>
+                <td class="text-end text-nowrap"><span class="metric-rate-value">{{ entry.rate }}</span> {{ entry.unit }}/hour</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="metric-history-empty text-center">
+        <h3 class="h5 mb-2">No recorded data for this Metric</h3>
+        <p class="text-muted mb-3">Add {{ selected_metric.name }} to one of your Time Entries to begin building your history.</p>
+        <a class="btn btn-primary" href="{{ url_for('time_entries.create_from_timeline') }}">Record a Time Entry</a>
+      </div>
+    {% endif %}
+  </section>
+{% else %}
+  <section class="app-panel app-panel-wide time-content-panel metric-history-empty text-center" aria-labelledby="no-metrics-heading">
+    <h2 class="h4 mb-2" id="no-metrics-heading">Create a Metric to start measuring</h2>
+    <p class="text-muted mb-3">Your Metric history will appear here after values are recorded against Time Entries.</p>
+    <a class="btn btn-primary" href="{{ url_for('metrics.create') }}">Create your first Metric</a>
+  </section>
+{% endif %}
+{% endblock %}

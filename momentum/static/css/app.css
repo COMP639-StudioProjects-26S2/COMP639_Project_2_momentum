@@ -291,6 +291,180 @@ body {
   .printable-customise-grid { grid-template-columns: 1fr; }
 }
 
+/* Metric productivity history (CMP2-45). */
+.page-return-nav {
+  margin-bottom: 0.9rem;
+}
+
+.page-return-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.6rem;
+  color: var(--momentum-blue-dark);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.page-return-link:hover,
+.page-return-link:focus-visible {
+  color: var(--momentum-navy);
+  background: #eaf3fc;
+  transform: translateX(-2px);
+}
+
+.page-return-arrow {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.metric-history-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.metric-history-filter-copy {
+  max-width: 38rem;
+}
+
+.metric-history-filter-copy h2 {
+  color: var(--momentum-navy);
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-weight: 800;
+}
+
+.metric-history-filter-copy > p:last-child {
+  color: var(--momentum-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.metric-history-select-form {
+  display: grid;
+  grid-template-columns: minmax(16rem, 24rem) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.metric-history-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+}
+
+.metric-history-summary > div {
+  display: flex;
+  min-width: 0;
+  min-width: 9rem;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.25rem 1.25rem;
+}
+
+.metric-history-summary > div + div {
+  border-left: 1px solid var(--momentum-border);
+}
+
+.metric-history-summary dt {
+  margin-bottom: 0.35rem;
+  color: var(--momentum-muted);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.metric-history-summary dd {
+  margin: 0;
+  color: var(--momentum-navy);
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.metric-history-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: 1rem;
+  padding: 0.3rem 0 1.1rem;
+  border-bottom: 1px solid var(--momentum-border);
+}
+
+.metric-history-title h2 {
+  color: var(--momentum-navy);
+  font-weight: 800;
+}
+
+.metric-history-table thead th {
+  padding-block: 0.9rem;
+  color: var(--momentum-muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.metric-history-table tbody td {
+  padding-block: 1rem;
+}
+
+.metric-rate-value {
+  color: var(--momentum-blue-dark);
+  font-weight: 800;
+}
+
+.metric-history-empty {
+  padding: clamp(2rem, 6vw, 4rem);
+  border: 1px dashed #c8d6e6;
+  border-radius: 0.9rem;
+  background: #f8fbff;
+}
+
+@media (max-width: 767.98px) {
+  .metric-history-filter {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .metric-history-select-form {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-history-overview {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .metric-history-summary {
+    width: 100%;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .metric-history-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-history-summary > div + div {
+    border-top: 1px solid var(--momentum-border);
+    border-left: 0;
+  }
+
+  .metric-history-summary > div {
+    min-width: 0;
+    padding: 0.75rem 0;
+  }
+}
+
 .printable-timesheet-header {
   display: flex;
   align-items: flex-start;

@@ -1,10 +1,13 @@
 """CMP2-43 personal Metric definition management."""
 
 import psycopg2
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from zoneinfo import ZoneInfo
 from flask import (
     abort,
     Blueprint,
     flash,
+    has_request_context,
     redirect,
     render_template,
     request,
@@ -18,6 +21,55 @@ from .projects import login_required
 
 bp = Blueprint("metrics", __name__, url_prefix="/metrics")
 ACTIVE_METRIC_TIERS = {"trial", "premium"}
+
+
+def _decimal_text(value, decimal_places=None):
+    """Format database NUMERIC values consistently for Metric pages."""
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return str(value)
+    if decimal_places is not None:
+        quantum = Decimal("1").scaleb(-decimal_places)
+        return format(number.quantize(quantum, rounding=ROUND_HALF_UP), "f")
+    rendered = format(number, "f")
+    return rendered.rstrip("0").rstrip(".") if "." in rendered else rendered
+
+
+def _history_date(value):
+    """Display a Time Entry date in the signed-in user's timezone."""
+    try:
+        timezone_name = (
+            session.get("timezone", "Pacific/Auckland")
+            if has_request_context()
+            else "Pacific/Auckland"
+        )
+        timezone = ZoneInfo(timezone_name)
+    except (KeyError, TypeError, ValueError):
+        timezone = ZoneInfo("Pacific/Auckland")
+    if getattr(value, "tzinfo", None) is not None:
+        value = value.astimezone(timezone)
+    return value.strftime("%d %b %Y")
+
+
+def history_entry_from_row(row, unit):
+    """Calculate one live productivity result from a Time Entry row."""
+    duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
+    quantity = Decimal(str(row[6]))
+    rate = quantity / duration_hours
+    return {
+        "time_entry_id": row[0],
+        "date": _history_date(row[1]),
+        "project_id": row[3],
+        "project_name": row[4],
+        "activity": row[5],
+        "quantity": _decimal_text(quantity),
+        "duration_hours": _decimal_text(duration_hours, 2),
+        "rate": _decimal_text(rate, 2),
+        "unit": unit,
+        "quantity_decimal": quantity,
+        "duration_decimal": duration_hours,
+    }
 
 
 def validate_metric_form(source):
@@ -127,6 +179,105 @@ def index():
         active_metrics=[metric for metric in metrics if metric["archived_at"] is None],
         archived_metrics=[metric for metric in metrics if metric["archived_at"] is not None],
         feature_locked=not has_access,
+    )
+
+
+@bp.get("/history")
+@login_required
+def history():
+    """Show live productivity history for one Metric owned by the user."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        _require_metric_access(cursor, user_id)
+        cursor.execute(
+            """
+            SELECT md.metric_id, md.name, md.unit, md.description,
+                   md.archived_at,
+                   EXISTS (
+                       SELECT 1
+                       FROM time_entry_metric_values AS value
+                       WHERE value.metric_id = md.metric_id
+                   ) AS is_used
+            FROM metric_definitions AS md
+            WHERE md.user_id = %s
+            ORDER BY (md.archived_at IS NOT NULL), LOWER(md.name), md.metric_id
+            """,
+            (user_id,),
+        )
+        metrics = [metric_from_row(row) for row in cursor.fetchall()]
+
+        requested_metric_id = request.args.get("metric_id", type=int)
+        selected_metric = None
+        if requested_metric_id is not None:
+            selected_metric = next(
+                (
+                    metric
+                    for metric in metrics
+                    if metric["metric_id"] == requested_metric_id
+                ),
+                None,
+            )
+            if selected_metric is None:
+                abort(404)
+        elif metrics:
+            selected_metric = metrics[0]
+
+        rows = []
+        if selected_metric is not None:
+            cursor.execute(
+                """
+                SELECT
+                    te.time_entry_id,
+                    te.start_timestamp,
+                    te.end_timestamp,
+                    p.project_id,
+                    p.name,
+                    te.activity,
+                    value.value
+                FROM time_entry_metric_values AS value
+                INNER JOIN metric_definitions AS md
+                    ON md.metric_id = value.metric_id
+                INNER JOIN time_entries AS te
+                    ON te.time_entry_id = value.time_entry_id
+                INNER JOIN projects AS p ON p.project_id = te.project_id
+                WHERE value.metric_id = %s
+                  AND md.user_id = %s
+                  AND te.user_id = %s
+                  AND te.end_timestamp > te.start_timestamp
+                ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
+                """,
+                (selected_metric["metric_id"], user_id, user_id),
+            )
+            rows = cursor.fetchall()
+
+    entries = [
+        history_entry_from_row(row, selected_metric["unit"])
+        for row in rows
+    ]
+    total_quantity = sum(
+        (entry["quantity_decimal"] for entry in entries), Decimal("0")
+    )
+    total_hours = sum(
+        (entry["duration_decimal"] for entry in entries), Decimal("0")
+    )
+    overall_rate = total_quantity / total_hours if total_hours > 0 else None
+
+    return render_template(
+        "metrics/history.html",
+        metrics=metrics,
+        selected_metric=selected_metric,
+        entries=entries,
+        summary={
+            "entry_count": len(entries),
+            "total_quantity": _decimal_text(total_quantity),
+            "total_hours": _decimal_text(total_hours, 2),
+            "overall_rate": (
+                _decimal_text(overall_rate, 2)
+                if overall_rate is not None
+                else None
+            ),
+        },
     )
 
 

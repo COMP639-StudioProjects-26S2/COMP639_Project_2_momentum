@@ -1,0 +1,17 @@
+{% if metric_edit_allowed() %}
+<fieldset class="mb-4 border rounded p-3">
+<legend class="h6">Optional Metric target</legend>
+<p class="form-text">Use your own performance to estimate work. A target is planning only and never becomes an actual result automatically.</p>
+<label for="metric_action" class="form-label">Metric target action</label>
+<select class="form-select" id="metric_action" name="metric_action">
+<option value="keep" {% if form.get('metric_action','keep')=='keep' %}selected{% endif %}>Keep existing target / no target</option>
+<option value="set" {% if form.get('metric_action')=='set' %}selected{% endif %}>Set or replace with my Metric</option>
+<option value="clear" {% if form.get('metric_action')=='clear' %}selected{% endif %}>Remove target</option></select>
+<label for="metric_id" class="form-label mt-2">My active Metric</label>
+<select class="form-select" id="metric_id" name="metric_id"><option value="">Select a Metric</option>{% for m in metric_choices() %}<option value="{{m.metric_id}}" {% if form.get('metric_id')|string==m.metric_id|string %}selected{% endif %}>{{m.name}} ({{m.unit}})</option>{% endfor %}</select>
+<label for="metric_target" class="form-label mt-2">Target quantity</label><input class="form-control" id="metric_target" name="metric_target" type="number" min="0.0001" step="0.0001" value="{{form.get('metric_target','')}}">
+<label for="history_mode" class="form-label mt-2">History</label><select class="form-select" id="history_mode" name="history_mode"><option value="latest_10">Latest 10 valid records</option><option value="all" {% if form.get('history_mode')=='all' %}selected{% endif %}>All valid history</option></select>
+<a href="{{url_for('task_metrics.index')}}">Manage my Metrics and historical values</a>
+{% if task is defined %}{% set current_target=task_metric_target(task.task_id) %}{% if current_target %}<p class="mt-2">Current target: {{current_target.name}} — {{current_target.target_value}} {{current_target.unit}}. History: {{current_target.username}}.</p>{% endif %}{% endif %}
+</fieldset>
+{% else %}<p>Trial or Premium access is required to change Metric targets.</p>{% endif %}

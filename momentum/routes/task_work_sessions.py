@@ -3,15 +3,24 @@
 from datetime import datetime, timezone
 
 import psycopg2
-from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from ..achievements import award_achievements
+from ..metrics import save_actual
 from ..db import get_db
 from ..time_entry_validation import has_overlapping_time_entry
 from .project_tasks import has_active_task_tier, task_is_overdue
 from .projects import accessible_project, login_required
 from .time_entries import user_time_zone
-
 
 bp = Blueprint("task_work_sessions", __name__)
 ACTION_ROLES = {"owner", "collaborator"}
@@ -239,8 +248,7 @@ def task_work(project_id):
     with connection.cursor() as cursor:
         project = _project_for_task(cursor, project_id)
         can_manage_tasks = (
-            project["current_user_role"] in ACTION_ROLES
-            and not project["is_archived"]
+            project["current_user_role"] in ACTION_ROLES and not project["is_archived"]
         )
         can_create_task = can_manage_tasks and has_active_task_tier(
             cursor, session["user_id"]
@@ -352,12 +360,9 @@ def task_work(project_id):
             task["can_manage"] and task["creator_tier"] in ACTIVE_TASK_TIERS
         )
         task["is_locked"] = task["creator_tier"] not in ACTIVE_TASK_TIERS
-        task["can_delete"] = (
-            (task["is_locked"] or can_manage_tasks)
-            and (
-                project["current_user_role"] == "owner"
-                or task["created_by_user_id"] == session["user_id"]
-            )
+        task["can_delete"] = (task["is_locked"] or can_manage_tasks) and (
+            project["current_user_role"] == "owner"
+            or task["created_by_user_id"] == session["user_id"]
         )
 
     return render_template(
@@ -467,9 +472,7 @@ def _begin_task_session(project_id, task_id, *, resume=False):
     except psycopg2.Error as error:
         connection.rollback()
         flash(_database_message(error), "danger")
-        return redirect(
-            url_for("task_work_sessions.task_work", project_id=project_id)
-        )
+        return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
 
     verb = "resumed" if resume else "started"
     flash(f"Task {verb}. The timer is now running.", "success")
@@ -535,9 +538,7 @@ def pause_task(project_id, task_id):
                     url_for("task_work_sessions.task_work", project_id=project_id)
                 )
 
-            result, error = _close_current_session(
-                connection, cursor, project_id, task
-            )
+            result, error = _close_current_session(connection, cursor, project_id, task)
             if error:
                 connection.rollback()
                 flash(*error)
@@ -555,9 +556,7 @@ def pause_task(project_id, task_id):
     except psycopg2.Error as error:
         connection.rollback()
         flash(_database_message(error), "danger")
-        return redirect(
-            url_for("task_work_sessions.task_work", project_id=project_id)
-        )
+        return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
     except Exception:
         connection.rollback()
         raise
@@ -620,15 +619,15 @@ def complete_task(project_id, task_id):
                     url_for("task_work_sessions.task_work", project_id=project_id)
                 )
 
-            result, error = _close_current_session(
-                connection, cursor, project_id, task
-            )
+            result, error = _close_current_session(connection, cursor, project_id, task)
             if error:
                 connection.rollback()
                 flash(*error)
                 return redirect(
                     url_for("task_work_sessions.task_work", project_id=project_id)
                 )
+
+            save_actual(cursor, result["time_entry_id"], request.form)
 
             cursor.execute(
                 """
@@ -646,12 +645,14 @@ def complete_task(project_id, task_id):
             project_id=project_id,
         )
         connection.commit()
+    except ValueError as error:
+        connection.rollback()
+        flash(str(error), "danger")
+        return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
     except psycopg2.Error as error:
         connection.rollback()
         flash(_database_message(error), "danger")
-        return redirect(
-            url_for("task_work_sessions.task_work", project_id=project_id)
-        )
+        return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
     except Exception:
         connection.rollback()
         raise

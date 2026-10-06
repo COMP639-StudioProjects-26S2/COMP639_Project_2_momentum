@@ -39,8 +39,10 @@ def create_app(test_config=None):
     from .routes.subscription_trial import bp as subscription_trial_bp
     from .routes.subscription_management import bp as subscription_management_bp
     from .routes.achievement_definitions import bp as achievement_definitions_bp
-    from .routes.tracking_goals import bp as tracking_goals_bp
-    from .routes.achievement_catalogue import bp as achievement_catalogue_bp
+
+    from .routes.task_metrics import bp as task_metrics_bp
+
+    app.register_blueprint(task_metrics_bp)
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(profile_bp)
@@ -55,8 +57,15 @@ def create_app(test_config=None):
     app.register_blueprint(subscription_trial_bp)
     app.register_blueprint(subscription_management_bp)
     app.register_blueprint(achievement_definitions_bp)
-    app.register_blueprint(tracking_goals_bp)
-    app.register_blueprint(achievement_catalogue_bp)
+    from importlib.util import find_spec
+    from importlib import import_module
+
+    for optional_module in ("tracking_goals", "achievement_catalogue"):
+        if find_spec(f"momentum.routes.{optional_module}") is not None:
+            app.register_blueprint(
+                import_module(f"momentum.routes.{optional_module}").bp
+            )
+
     app.register_blueprint(timesheet_export_bp)
     app.register_blueprint(subscription_plans_bp)
 

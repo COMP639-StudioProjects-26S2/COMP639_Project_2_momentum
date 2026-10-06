@@ -3,12 +3,21 @@
 from datetime import date, datetime
 
 import psycopg2
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+from ..metrics import save_task_target
 from ..db import get_db
 from .projects import accessible_project, login_required
 from .time_entries import user_time_zone
-
 
 bp = Blueprint("project_tasks", __name__)
 
@@ -261,7 +270,9 @@ def create_task(project_id):
         return redirect(url_for("project_tasks.task_list", project_id=project_id))
 
     if request.method == "GET":
-        return render_template("projects/create_task.html", project=project, form={}, errors=[])
+        return render_template(
+            "projects/create_task.html", project=project, form={}, errors=[]
+        )
 
     form, errors = validate_task_form(request.form)
     if errors:
@@ -272,32 +283,50 @@ def create_task(project_id):
             400,
         )
 
-    with connection.cursor() as cursor:
-        # The membership check above determines eligibility; this insert keeps
-        # creator identity on the server rather than trusting form input.
-        cursor.execute(
-            """
-            INSERT INTO todo_tasks (
-                project_id, created_by_user_id, title, description, due_date
+    try:
+        with connection.cursor() as cursor:
+            # The membership check above determines eligibility; this insert keeps
+            # creator identity on the server rather than trusting form input.
+            cursor.execute(
+                """
+                INSERT INTO todo_tasks (
+                    project_id, created_by_user_id, title, description, due_date
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING task_id
+                """,
+                (
+                    project_id,
+                    session["user_id"],
+                    form["title"],
+                    form["description"] or None,
+                    form["due_date"] or None,
+                ),
             )
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING task_id
-            """,
+            task_id = cursor.fetchone()[0]
+            save_task_target(cursor, task_id, request.form)
+        connection.commit()
+    except (ValueError, psycopg2.Error) as error:
+        connection.rollback()
+        flash(
             (
-                project_id,
-                session["user_id"],
-                form["title"],
-                form["description"] or None,
-                form["due_date"] or None,
+                str(error)
+                if isinstance(error, ValueError)
+                else "Task could not be saved. No partial task was created."
             ),
+            "danger",
         )
-        cursor.fetchone()
-    connection.commit()
-
+        return (
+            render_template(
+                "projects/create_task.html",
+                project=project,
+                form=dict(request.form),
+                errors=[],
+            ),
+            400,
+        )
     flash("Task created successfully.", "success")
-    return redirect(
-        url_for("task_work_sessions.task_work", project_id=project_id)
-    )
+    return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
 
 
 @bp.route(
@@ -386,7 +415,14 @@ def edit_task(project_id, task_id):
                     project_id,
                 ),
             )
+            save_task_target(cursor, task_id, request.form)
         connection.commit()
+    except ValueError as error:
+        connection.rollback()
+        flash(str(error), "danger")
+        return redirect(
+            url_for("project_tasks.edit_task", project_id=project_id, task_id=task_id)
+        )
     except psycopg2.Error:
         connection.rollback()
         flash(
@@ -429,9 +465,7 @@ def delete_task(project_id, task_id):
     except psycopg2.Error:
         connection.rollback()
         flash("The task could not be deleted.", "danger")
-        return redirect(
-            url_for("task_work_sessions.task_work", project_id=project_id)
-        )
+        return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
 
     flash("Task deleted successfully.", "success")
     return redirect(url_for("task_work_sessions.task_work", project_id=project_id))

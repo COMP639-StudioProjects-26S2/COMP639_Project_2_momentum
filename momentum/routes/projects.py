@@ -27,6 +27,7 @@ from ..db import assert_export_allowed, export_error_message, get_db, validate_e
 from ..achievements import award_achievements
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
+from ..metric_values import ENTRY_METRIC_VALUES_SQL, metric_values_from_row
 
 
 # Group all project-related routes under the /projects URL prefix.
@@ -174,7 +175,7 @@ def _display_timestamp(value):
 def all_project_time_entries(cursor, project_id):
     """Load every historical entry without requiring current membership."""
     cursor.execute(
-        """
+        f"""
         SELECT
             te.time_entry_id,
             u.user_id,
@@ -182,7 +183,8 @@ def all_project_time_entries(cursor, project_id):
             te.start_timestamp,
             te.end_timestamp,
             te.activity,
-            te.description
+            te.description,
+            {ENTRY_METRIC_VALUES_SQL} AS metric_values
         FROM time_entries AS te
         INNER JOIN users AS u ON u.user_id = te.user_id
         WHERE te.project_id = %s
@@ -214,6 +216,7 @@ def all_project_time_entries(cursor, project_id):
                 "end_timestamp": _display_timestamp(row[4]),
                 "activity": row[5],
                 "description": row[6],
+                "metric_values": metric_values_from_row(row),
                 "duration_hours": f"{duration_hours:.2f}",
                 "can_finish": start_value < now < end_value,
             }

@@ -1,8 +1,121 @@
-{% extends "base.html" %}{% block title %}My Metrics | Momentum{% endblock %}{% block content %}<section class="app-panel app-panel-wide"><h1>My Metrics</h1><p>Personal output measurements and expected work duration. Estimates use only your own valid completed, non-overlapping entries.</p>
-<ul>{% for m in definitions %}<li>{{m[1]}} ({{m[2]}}){% if m[3] %} — archived{% endif %}</li>{% else %}<li>No Metrics yet.</li>{% endfor %}</ul>
-{% if can_write %}
-<form method="post" class="border rounded p-3 mb-3"><h2 class="h5">Create a Metric</h2><input type="hidden" name="action" value="create"><label>Name<input class="form-control" name="name" maxlength="100" required></label><label>Unit<input class="form-control" name="unit" maxlength="40" required></label><label>Description<input class="form-control" name="description"></label><button class="btn btn-primary">Create</button></form>
-<form method="post" class="border rounded p-3 mb-3"><h2 class="h5">Record historical actual output</h2><p>Find the ID of your own completed Time Entry in the project work history. Record only its interval's output.</p><input type="hidden" name="action" value="record"><label>Time Entry ID<input class="form-control" type="number" name="entry_id" required></label><label>Metric<select class="form-select" name="actual_metric_id">{% for m in metric_choices() %}<option value="{{m.metric_id}}">{{m.name}} ({{m.unit}})</option>{% endfor %}</select></label><label>Actual quantity<input class="form-control" type="number" name="actual_metric_value" step="0.0001" min="0.0001" required></label><button class="btn btn-primary">Save actual</button></form>
-<form method="post" class="border rounded p-3 mb-3"><h2 class="h5">Standalone estimator</h2><input type="hidden" name="action" value="estimate"><label>Metric<select class="form-select" name="metric_id">{% for m in metric_choices() %}<option value="{{m.metric_id}}">{{m.name}} ({{m.unit}})</option>{% endfor %}</select></label><label>Target<input class="form-control" type="number" name="target" step="0.0001" min="0.0001" required></label><label>History<select class="form-select" name="history_mode"><option value="latest_10">Latest 10</option><option value="all">All</option></select></label><button class="btn btn-primary">Estimate</button></form>
-{% else %}<p>Existing Metric definitions remain visible. Trial or Premium access is required for changes and new predictions.</p>{% endif %}
-{% if result %}<p>{{result.message}}</p>{% if result.count %}<p>Best {{'%.2f'|format(result.best)}} h · Average {{'%.2f'|format(result.average)}} h · Worst {{'%.2f'|format(result.worst)}} h · {{result.count}} samples · {{result.history_mode}}</p>{% endif %}{% endif %}</section>{% endblock %}
+{% extends "base.html" %}
+
+{% block title %}My metrics | Momentum{% endblock %}
+
+{% block content %}
+<section class="time-page-hero mb-4" aria-labelledby="metrics-heading">
+  <div class="d-flex flex-column flex-md-row align-items-md-start justify-content-between gap-3">
+    <div>
+      <p class="time-page-eyebrow mb-2">Personal measurement</p>
+      <h1 id="metrics-heading" class="mb-2">My metrics</h1>
+      <p class="text-muted mb-0">Define the units that describe your work, then reuse them across projects, time entries and tasks.</p>
+    </div>
+    {% if not feature_locked %}
+      <div class="d-flex flex-wrap gap-2">
+        {% if active_metrics or archived_metrics %}<a class="btn btn-outline-secondary" href="{{ url_for('metrics.estimate') }}">Estimate work</a>{% endif %}
+        {% if active_metrics or archived_metrics %}<a class="btn btn-outline-primary" href="{{ url_for('metrics.history') }}">View history</a>{% endif %}
+        <a class="btn btn-primary" href="{{ url_for('metrics.create') }}">Create metric</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if feature_locked %}
+  <section class="app-panel app-panel-wide time-content-panel text-center py-5 mb-4" aria-labelledby="metrics-locked-heading">
+    <h2 id="metrics-locked-heading" class="h3 mb-2">Metric management is locked</h2>
+    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">Your saved metrics remain visible below. Start a Trial or upgrade to Premium to create, edit, archive or delete metrics.</p>
+    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+  </section>
+{% endif %}
+
+{% if active_metrics or not feature_locked %}
+<section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="active-metrics-heading">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+      <div>
+        <h2 id="active-metrics-heading" class="h4 mb-1">Active metrics</h2>
+        <p class="text-muted mb-0">Available for new work records and task targets.</p>
+      </div>
+      <span class="badge text-bg-primary rounded-pill">{{ active_metrics | length }}</span>
+    </div>
+
+    {% if active_metrics %}
+      <div class="metric-list">
+        {% for metric in active_metrics %}
+          <article class="metric-card">
+            <div class="metric-card-copy">
+              <h3>{{ metric.name }}</h3>
+              {% if metric.description %}
+                <p>{{ metric.description }}</p>
+              {% else %}
+                <p class="metric-description-empty">No description</p>
+              {% endif %}
+            </div>
+
+            <div class="metric-card-meta">
+              <div>
+                <span class="metric-meta-label">Unit</span>
+                <strong class="metric-unit">{{ metric.unit }}</strong>
+              </div>
+              <div>
+                <span class="metric-meta-label">Status</span>
+                <strong class="metric-status">{{ 'In use' if metric.is_used else 'Ready to use' }}</strong>
+              </div>
+            </div>
+
+            {% if not feature_locked %}
+              <div class="metric-card-actions" aria-label="Actions for {{ metric.name }}">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('metrics.history', metric_id=metric.metric_id) }}">History</a>
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metrics.edit', metric_id=metric.metric_id) }}">Edit</a>
+                {% if metric.is_used %}
+                  <form method="post" action="{{ url_for('metrics.archive', metric_id=metric.metric_id) }}">
+                    <button class="btn btn-sm btn-outline-secondary" type="submit">Archive</button>
+                  </form>
+                {% else %}
+                  <form method="post" action="{{ url_for('metrics.remove', metric_id=metric.metric_id) }}" onsubmit="return confirm('Delete this unused Metric?');">
+                    <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-center border rounded-3 py-5 px-3 bg-body-tertiary">
+        <h3 class="h5">No active metrics yet</h3>
+        <p class="text-muted mb-3">Try a measurable unit such as pages, tickets, calls or designs.</p>
+        {% if not feature_locked %}
+          <a class="btn btn-primary" href="{{ url_for('metrics.create') }}">Create your first metric</a>
+        {% endif %}
+      </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if archived_metrics %}
+    <section class="app-panel app-panel-wide time-content-panel" aria-labelledby="archived-metrics-heading">
+      <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+        <div>
+          <h2 id="archived-metrics-heading" class="h4 mb-1">Archived metrics</h2>
+          <p class="text-muted mb-0">Kept for historical records and unavailable for new entries.</p>
+        </div>
+        <span class="badge text-bg-secondary rounded-pill">{{ archived_metrics | length }}</span>
+      </div>
+      <div class="list-group">
+        {% for metric in archived_metrics %}
+          <article class="list-group-item d-flex flex-column flex-md-row justify-content-between gap-2 py-3">
+            <div>
+              <h3 class="h6 mb-1">{{ metric.name }} <span class="badge text-bg-secondary ms-1">Archived</span></h3>
+              <p class="text-muted small mb-0">{{ metric.unit }}{% if metric.description %} &middot; {{ metric.description }}{% endif %}</p>
+            </div>
+            {% if not feature_locked %}
+              <a class="btn btn-sm btn-outline-secondary align-self-start" href="{{ url_for('metrics.history', metric_id=metric.metric_id) }}">View history</a>
+            {% else %}
+              <span class="small text-muted">Historical use only</span>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+{% endif %}
+{% endblock %}

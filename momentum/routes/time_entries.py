@@ -20,10 +20,12 @@ from ..metric_values import (
     sync_metric_values,
 )
 from ..label_values import (
+    ENTRY_LABEL_VALUES_SQL,
     insert_label_assignments,
     label_form_state,
     label_submission_present,
     prepare_label_inputs,
+    label_values_from_row,
     sync_label_assignments,
 )
 from ..time_entry_validation import has_overlapping_time_entry
@@ -314,6 +316,8 @@ def overall_timeline():
         "from_date": valid_filter_date(request.args.get("from_date", "")),
         "to_date": valid_filter_date(request.args.get("to_date", "")),
         "project_id": request.args.get("project_id", type=int),
+        "query": request.args.get("query", "").strip()[:150],
+        "label_ids": [],
     }
 
     with connection.cursor() as cursor:
@@ -321,17 +325,43 @@ def overall_timeline():
         # used by the timeline; viewer-only projects must never be offered.
         cursor.execute(
             """
-            SELECT p.project_id, p.name
+            SELECT p.project_id, p.name,
+                   COALESCE(
+                       (
+                           SELECT jsonb_agg(
+                               jsonb_build_object('label_id', l.label_id, 'name', l.name)
+                               ORDER BY LOWER(l.name), l.label_id
+                           )
+                           FROM labels AS l
+                           WHERE l.user_id = %s
+                       ),
+                       '[]'::jsonb
+                   ) AS labels
             FROM projects AS p
             INNER JOIN project_members AS pm ON pm.project_id = p.project_id
             WHERE pm.user_id = %s
               AND pm.role IN ('owner', 'collaborator')
             ORDER BY p.name ASC
             """,
-            (user_id,),
+            (user_id, user_id),
         )
         projects = cursor.fetchall()
         allowed_project_ids = {project[0] for project in projects}
+        available_labels = (
+            projects[0][2]
+            if projects and len(projects[0]) > 2 and isinstance(projects[0][2], list)
+            else []
+        )
+        allowed_label_ids = {
+            item.get("label_id") for item in available_labels if isinstance(item, dict)
+        }
+        for value in request.args.getlist("label_ids"):
+            try:
+                label_id = int(value)
+            except (TypeError, ValueError):
+                continue
+            if label_id in allowed_label_ids and label_id not in filters["label_ids"]:
+                filters["label_ids"].append(label_id)
         if filters["project_id"] not in allowed_project_ids:
             filters["project_id"] = None
 
@@ -346,6 +376,19 @@ def overall_timeline():
         if filters["project_id"]:
             conditions.append("te.project_id = %s")
             parameters.append(filters["project_id"])
+        if filters["query"]:
+            conditions.append(
+                "(te.activity ILIKE %s OR COALESCE(te.description, '') ILIKE %s OR p.name ILIKE %s)"
+            )
+            term = f"%{filters['query']}%"
+            parameters.extend((term, term, term))
+        if filters["label_ids"]:
+            conditions.append(
+                "EXISTS (SELECT 1 FROM time_entry_labels AS tel "
+                "WHERE tel.time_entry_id = te.time_entry_id "
+                "AND tel.label_id = ANY(%s))"
+            )
+            parameters.append(filters["label_ids"])
 
         cursor.execute(
             f"""
@@ -357,7 +400,8 @@ def overall_timeline():
                 te.end_timestamp,
                 te.activity,
                 te.description,
-                {ENTRY_METRIC_VALUES_SQL} AS metric_values
+                {ENTRY_METRIC_VALUES_SQL} AS metric_values,
+                {ENTRY_LABEL_VALUES_SQL} AS label_values
             FROM time_entries AS te
             INNER JOIN project_members AS pm
                 ON pm.project_id = te.project_id
@@ -386,6 +430,7 @@ def overall_timeline():
                 "activity": row[5],
                 "description": row[6],
                 "metric_values": metric_values_from_row(row),
+                "label_values": label_values_from_row(row),
                 "duration_hours": f"{duration_hours:.2f}",
                 "can_quick_update": not any(filters.values())
                 and quick_update_available
@@ -399,6 +444,7 @@ def overall_timeline():
         "time_entries/timeline.html",
         entries=entries,
         projects=projects,
+        available_labels=available_labels,
         filters=filters,
         quick_update_now=current_time.strftime('%Y-%m-%dT%H:%M:%S'),
         quick_update_timezone=str(user_time_zone()),

@@ -3,6 +3,35 @@
 
 ACTIVE_LABEL_TIERS = {"trial", "premium"}
 
+# This correlated expression can be appended to a Time Entry query whose
+# Time Entry alias is ``te``.  It keeps label display in the same read as the
+# timeline rather than issuing a query per entry.
+ENTRY_LABEL_VALUES_SQL = """
+(
+    SELECT COALESCE(
+        jsonb_agg(
+            jsonb_build_object('label_id', l.label_id, 'name', l.name)
+            ORDER BY LOWER(l.name), l.label_id
+        ),
+        '[]'::jsonb
+    )
+    FROM time_entry_labels AS tel
+    INNER JOIN labels AS l ON l.label_id = tel.label_id
+    WHERE tel.time_entry_id = te.time_entry_id
+)
+"""
+
+
+def label_values_from_row(row, index=8):
+    """Read label data appended to a Time Entry result row safely."""
+    if len(row) <= index or not isinstance(row[index], list):
+        return []
+    return [
+        {"label_id": item.get("label_id"), "name": item.get("name", "Label")}
+        for item in row[index]
+        if isinstance(item, dict)
+    ]
+
 
 def label_form_state(connection, user_id, entry_id=None):
     """Return current access and labels available for one Time Entry form.

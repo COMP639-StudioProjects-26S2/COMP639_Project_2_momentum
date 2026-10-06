@@ -73,6 +73,49 @@ class OverallTimelineTests(unittest.TestCase):
         self.assertIn("te.project_id = %s", query)
         self.assertEqual(parameters, (7, 7, "2026-08-01", "2026-08-15", 22))
 
+    def test_timeline_searches_text_and_filters_by_owned_labels(self):
+        self.sign_in()
+        entry_start = datetime(2026, 8, 10, 9, 0, tzinfo=timezone.utc)
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.side_effect = [
+            [
+                (
+                    22,
+                    "Course planning",
+                    [
+                        {"label_id": 3, "name": "Billable"},
+                        {"label_id": 9, "name": "Research"},
+                    ],
+                )
+            ],
+            [
+                (
+                    8,
+                    22,
+                    "Course planning",
+                    entry_start,
+                    entry_start + timedelta(hours=1),
+                    "Write brief",
+                    "Drafted the research plan.",
+                    [],
+                    [{"label_id": 9, "name": "Research"}],
+                )
+            ],
+        ]
+
+        with patch("momentum.routes.time_entries.get_db", return_value=connection):
+            response = self.client.get("/timeline?query=research&label_ids=9&label_ids=999")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'placeholder="Activity, description, project"', response.data)
+        self.assertIn(b"matches any selected label", response.data)
+        self.assertIn(b"Research", response.data)
+        query, parameters = cursor.execute.call_args_list[-1].args
+        self.assertIn("te.activity ILIKE %s", query)
+        self.assertIn("time_entry_labels AS tel", query)
+        self.assertEqual(parameters, (7, 7, "%research%", "%research%", "%research%", [9]))
+
     def test_no_entries_message_is_shown(self):
         self.sign_in()
         connection = MagicMock()

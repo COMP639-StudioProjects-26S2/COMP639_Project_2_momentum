@@ -1,4 +1,4 @@
-"""CMP2-43 personal Metric definition management."""
+"""Personal Metric management, history, and duration estimation."""
 
 import psycopg2
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -69,6 +69,168 @@ def history_entry_from_row(row, unit):
         "unit": unit,
         "quantity_decimal": quantity,
         "duration_decimal": duration_hours,
+    }
+
+
+def validate_estimator_form(source):
+    """Validate a Metric target and supported history range."""
+    values = {
+        "metric_id": source.get("metric_id", "").strip(),
+        "target_quantity": source.get("target_quantity", "").strip(),
+        "history_range": source.get("history_range", "latest10").strip(),
+    }
+    errors = []
+    target_quantity = None
+
+    if not values["metric_id"]:
+        errors.append("Select a Metric.")
+    else:
+        try:
+            int(values["metric_id"])
+        except ValueError:
+            errors.append("Select a valid Metric.")
+
+    if not values["target_quantity"]:
+        errors.append("Enter a target quantity.")
+    else:
+        try:
+            target_quantity = Decimal(values["target_quantity"])
+        except InvalidOperation:
+            errors.append("Enter a valid positive target quantity.")
+        else:
+            if not target_quantity.is_finite() or target_quantity <= 0:
+                errors.append("Target quantity must be greater than zero.")
+
+    if values["history_range"] not in {"latest10", "all"}:
+        errors.append("Select a valid history range.")
+
+    return values, target_quantity, errors
+
+
+def _duration_display(hours):
+    """Render an estimated decimal-hour duration in useful clock units."""
+    minutes = max(
+        1,
+        int((hours * Decimal("60")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+    )
+    whole_hours, remaining_minutes = divmod(minutes, 60)
+    if whole_hours and remaining_minutes:
+        return f"{whole_hours} hr {remaining_minutes} min"
+    if whole_hours:
+        return f"{whole_hours} hr"
+    return f"{remaining_minutes} min"
+
+
+def calculate_duration_estimates(rows, target_quantity):
+    """Use simple rate statistics to estimate a target's duration."""
+    rates = []
+    for row in rows:
+        duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
+        quantity = Decimal(str(row[0]))
+        if duration_hours > 0 and quantity > 0:
+            rates.append(quantity / duration_hours)
+
+    if not rates:
+        return []
+
+    if len(rates) == 1:
+        estimate_hours = target_quantity / rates[0]
+        return [
+            {
+                "label": "Estimate",
+                "tone": "single",
+                "hours": estimate_hours,
+                "hours_text": _decimal_text(estimate_hours, 2),
+                "duration_text": _duration_display(estimate_hours),
+            }
+        ]
+
+    rate_statistics = (
+        ("Best", "best", max(rates)),
+        ("Average", "average", sum(rates, Decimal("0")) / len(rates)),
+        ("Worst", "worst", min(rates)),
+    )
+    estimates = []
+    for label, tone, rate in rate_statistics:
+        estimate_hours = target_quantity / rate
+        estimates.append(
+            {
+                "label": label,
+                "tone": tone,
+                "hours": estimate_hours,
+                "hours_text": _decimal_text(estimate_hours, 2),
+                "duration_text": _duration_display(estimate_hours),
+            }
+        )
+    return estimates
+
+
+def build_productivity_chart(rows):
+    """Build restrained SVG chart coordinates from valid historical rates."""
+    history = []
+    for row in reversed(rows):
+        duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
+        quantity = Decimal(str(row[0]))
+        if duration_hours <= 0 or quantity <= 0:
+            continue
+        rate = quantity / duration_hours
+        history.append(
+            {
+                "date": _history_date(row[1]),
+                "rate": rate,
+                "rate_text": _decimal_text(rate, 2),
+            }
+        )
+
+    if not history:
+        return None
+
+    rates = [item["rate"] for item in history]
+    minimum = min(rates)
+    maximum = max(rates)
+    span = maximum - minimum
+    left, right, top, bottom = Decimal("90"), Decimal("860"), Decimal("34"), Decimal("235")
+
+    for index, item in enumerate(history):
+        if len(history) == 1:
+            x_value = (left + right) / 2
+        else:
+            x_value = left + (right - left) * Decimal(index) / Decimal(len(history) - 1)
+        if span == 0:
+            y_value = (top + bottom) / 2
+        else:
+            y_value = bottom - (item["rate"] - minimum) / span * (bottom - top)
+        item["x"] = _decimal_text(x_value, 2)
+        item["y"] = _decimal_text(y_value, 2)
+
+    if span == 0:
+        guides = [
+            {
+                "y": _decimal_text((top + bottom) / 2, 2),
+                "rate": _decimal_text(maximum, 2),
+            }
+        ]
+    else:
+        middle = (minimum + maximum) / 2
+        guides = [
+            {"y": _decimal_text(top, 2), "rate": _decimal_text(maximum, 2)},
+            {"y": _decimal_text((top + bottom) / 2, 2), "rate": _decimal_text(middle, 2)},
+            {"y": _decimal_text(bottom, 2), "rate": _decimal_text(minimum, 2)},
+        ]
+
+    polyline = " ".join(f"{item['x']},{item['y']}" for item in history)
+    area = (
+        f"{history[0]['x']},{_decimal_text(bottom, 2)} "
+        f"{polyline} "
+        f"{history[-1]['x']},{_decimal_text(bottom, 2)}"
+    )
+    return {
+        "points": history,
+        "polyline": polyline,
+        "area": area,
+        "guides": guides,
+        "first_date": history[0]["date"],
+        "last_date": history[-1]["date"],
     }
 
 
@@ -279,6 +441,114 @@ def history():
             ),
         },
     )
+
+
+@bp.route("/estimate", methods=("GET", "POST"))
+@login_required
+def estimate():
+    """Estimate future duration from the user's own Metric history."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        _require_metric_access(cursor, user_id)
+        cursor.execute(
+            """
+            SELECT md.metric_id, md.name, md.unit, md.description,
+                   md.archived_at,
+                   EXISTS (
+                       SELECT 1
+                       FROM time_entry_metric_values AS value
+                       WHERE value.metric_id = md.metric_id
+                   ) AS is_used
+            FROM metric_definitions AS md
+            WHERE md.user_id = %s
+            ORDER BY (md.archived_at IS NOT NULL), LOWER(md.name), md.metric_id
+            """,
+            (user_id,),
+        )
+        metrics = [metric_from_row(row) for row in cursor.fetchall()]
+
+    requested_metric_id = request.args.get("metric_id", type=int)
+    if "metric_id" in request.args and requested_metric_id is None:
+        abort(404)
+    selected_metric = None
+    if requested_metric_id is not None:
+        selected_metric = next(
+            (
+                metric
+                for metric in metrics
+                if metric["metric_id"] == requested_metric_id
+            ),
+            None,
+        )
+        if selected_metric is None:
+            abort(404)
+    elif metrics:
+        selected_metric = metrics[0]
+
+    form = {
+        "metric_id": str(selected_metric["metric_id"]) if selected_metric else "",
+        "target_quantity": "",
+        "history_range": "latest10",
+    }
+    errors = []
+    result = None
+
+    if request.method == "POST":
+        form, target_quantity, errors = validate_estimator_form(request.form)
+        if not errors:
+            metric_id = int(form["metric_id"])
+            selected_metric = next(
+                (metric for metric in metrics if metric["metric_id"] == metric_id),
+                None,
+            )
+            if selected_metric is None:
+                abort(404)
+
+            history_query = """
+                SELECT value.value, te.start_timestamp, te.end_timestamp
+                FROM time_entry_metric_values AS value
+                INNER JOIN metric_definitions AS md
+                    ON md.metric_id = value.metric_id
+                INNER JOIN time_entries AS te
+                    ON te.time_entry_id = value.time_entry_id
+                WHERE value.metric_id = %s
+                  AND md.user_id = %s
+                  AND te.user_id = %s
+                  AND value.value > 0
+                  AND te.end_timestamp > te.start_timestamp
+                ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
+            """
+            if form["history_range"] == "latest10":
+                history_query += " LIMIT 10"
+
+            with connection.cursor() as cursor:
+                cursor.execute(history_query, (metric_id, user_id, user_id))
+                history_rows = cursor.fetchall()
+
+            estimates = calculate_duration_estimates(history_rows, target_quantity)
+            result = {
+                "estimates": estimates,
+                "chart": build_productivity_chart(history_rows),
+                "sample_count": len(history_rows),
+                "range_label": (
+                    "Latest 10 records"
+                    if form["history_range"] == "latest10"
+                    else "All available history"
+                ),
+                "target_quantity": _decimal_text(target_quantity),
+                "insufficient": not estimates,
+                "single_sample": len(estimates) == 1,
+            }
+
+    return render_template(
+        "metrics/estimate.html",
+        metrics=metrics,
+        selected_metric=selected_metric,
+        form=form,
+        errors=errors,
+        result=result,
+    ), 400 if errors else 200
 
 
 @bp.route("/new", methods=("GET", "POST"))

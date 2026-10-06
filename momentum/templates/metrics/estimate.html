@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}Estimate work duration | Momentum{% endblock %}
+
+{% block content %}
+<nav class="page-return-nav" aria-label="Return to My Metrics">
+  <a class="page-return-link" href="{{ url_for('metrics.index') }}">
+    <span class="page-return-arrow" aria-hidden="true">&larr;</span>
+    <span>Back to My Metrics</span>
+  </a>
+</nav>
+
+<section class="time-page-hero mb-4" aria-labelledby="metric-estimator-heading">
+  <div>
+    <p class="time-page-eyebrow mb-2">Work planning</p>
+    <h1 id="metric-estimator-heading" class="mb-2">Estimate work duration</h1>
+    <p class="text-muted mb-0">Use your recorded performance to plan a future target.</p>
+  </div>
+</section>
+
+{% if metrics %}
+  <section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="estimate-form-heading">
+    <div class="metric-estimate-form-heading">
+      <div class="metric-estimate-form-copy">
+        <h2 class="mb-2" id="estimate-form-heading">Plan a target</h2>
+        <p class="mb-0">Choose a Metric, enter the quantity you plan to complete, and select how much history to use.</p>
+      </div>
+    </div>
+
+    {% if errors %}
+      <div class="alert alert-danger mt-3" role="alert">
+        <p class="fw-semibold mb-2">Please correct the following:</p>
+        <ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form method="post" class="metric-estimate-form mt-4" novalidate>
+      <div class="metric-estimate-fields">
+        <div>
+          <label class="form-label" for="estimate-metric-id">Metric</label>
+          <select class="form-select" id="estimate-metric-id" name="metric_id" data-metric-select required>
+            {% for metric in metrics %}
+              <option
+                value="{{ metric.metric_id }}"
+                data-unit="{{ metric.unit }}"
+                {% if form.metric_id|string == metric.metric_id|string %}selected{% endif %}
+              >
+                {{ metric.name }}{% if metric.archived_at %} — Archived{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="target-quantity">Target quantity</label>
+          <div class="input-group">
+            <input
+              class="form-control"
+              id="target-quantity"
+              name="target_quantity"
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              value="{{ form.target_quantity }}"
+              required
+            >
+            <span class="input-group-text" data-target-unit>{{ selected_metric.unit if selected_metric else 'units' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <fieldset class="mt-4">
+        <legend class="form-label mb-2">History range</legend>
+        <div class="metric-history-range-options">
+          <label class="metric-history-range-option">
+            <input class="form-check-input" type="radio" name="history_range" value="latest10" {% if form.history_range == 'latest10' %}checked{% endif %}>
+            <span>
+              <strong>Latest 10 records</strong>
+              <small>Prioritises your most recent performance.</small>
+            </span>
+          </label>
+          <label class="metric-history-range-option">
+            <input class="form-check-input" type="radio" name="history_range" value="all" {% if form.history_range == 'all' %}checked{% endif %}>
+            <span>
+              <strong>All available history</strong>
+              <small>Uses every valid record for this Metric.</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <button class="btn btn-primary mt-4" type="submit">Calculate estimate</button>
+    </form>
+  </section>
+
+  {% if result %}
+    <section class="app-panel app-panel-wide time-content-panel metric-estimate-results" aria-labelledby="estimate-results-heading">
+      <div class="metric-estimate-results-heading">
+        <div>
+          <p class="time-page-eyebrow mb-1">Estimated duration</p>
+          <h2 class="h4 mb-1" id="estimate-results-heading">{{ result.target_quantity }} {{ selected_metric.unit }} of {{ selected_metric.name }}</h2>
+        </div>
+        <div class="metric-estimate-sample-meta" aria-label="Estimation sample">
+          <span>{{ result.sample_count }} {{ 'sample' if result.sample_count == 1 else 'samples' }}</span>
+          <span>{{ result.range_label }}</span>
+        </div>
+      </div>
+
+      {% if result.insufficient %}
+        <div class="metric-estimate-empty mt-4" role="status">
+          <h3 class="h5 mb-2">Not enough history for an estimate</h3>
+          <p class="text-muted mb-3">Record this Metric against a completed Time Entry, then calculate again.</p>
+          <a class="btn btn-outline-primary" href="{{ url_for('time_entries.create_from_timeline') }}">Record a Time Entry</a>
+        </div>
+      {% else %}
+        {% if result.chart %}
+          <section class="metric-productivity-chart mt-3" aria-labelledby="productivity-chart-heading">
+            <div class="metric-productivity-chart-heading">
+              <div>
+                <h3 class="mb-1" id="productivity-chart-heading">Historical productivity</h3>
+                <p class="text-muted mb-0">{{ selected_metric.unit }} per hour, from oldest to newest.</p>
+              </div>
+              <span>{{ result.sample_count }} {{ 'record' if result.sample_count == 1 else 'records' }}</span>
+            </div>
+            <div class="metric-productivity-chart-canvas">
+              <svg viewBox="0 0 900 292" role="img" aria-labelledby="productivity-chart-heading productivity-chart-description">
+                <desc id="productivity-chart-description">Historical productivity rates for {{ selected_metric.name }} from {{ result.chart.first_date }} to {{ result.chart.last_date }}.</desc>
+                {% for guide in result.chart.guides %}
+                  <line class="metric-chart-gridline" x1="90" y1="{{ guide.y }}" x2="860" y2="{{ guide.y }}"></line>
+                  <text class="metric-chart-axis-label" x="77" y="{{ guide.y }}" text-anchor="end" dominant-baseline="middle">{{ guide.rate }}</text>
+                {% endfor %}
+                {% if result.chart.points|length > 1 %}
+                  <polygon class="metric-chart-area" points="{{ result.chart.area }}"></polygon>
+                  <polyline class="metric-chart-line" points="{{ result.chart.polyline }}"></polyline>
+                {% endif %}
+                {% for point in result.chart.points %}
+                  <circle class="metric-chart-point" cx="{{ point.x }}" cy="{{ point.y }}" r="5.5">
+                    <title>{{ point.date }}: {{ point.rate_text }} {{ selected_metric.unit }}/hour</title>
+                  </circle>
+                {% endfor %}
+                <line class="metric-chart-baseline" x1="90" y1="235" x2="860" y2="235"></line>
+                <text class="metric-chart-date-label" x="90" y="270" text-anchor="start">{{ result.chart.first_date }}</text>
+                <text class="metric-chart-date-label" x="860" y="270" text-anchor="end">{{ result.chart.last_date }}</text>
+              </svg>
+            </div>
+          </section>
+        {% endif %}
+
+        <div class="metric-estimate-output-heading">
+          <h3 class="h5 mb-1">Duration estimate</h3>
+          <p class="text-muted mb-0">Projected time based on the selected history.</p>
+        </div>
+        {% if result.single_sample %}
+          <p class="metric-estimate-note mt-3 mb-0">Single-sample estimate based on your only valid historical record.</p>
+        {% endif %}
+        <div class="metric-estimate-cards{% if result.single_sample %} metric-estimate-cards-single{% endif %} mt-3">
+          {% for estimate in result.estimates %}
+            <article class="metric-estimate-card metric-estimate-card-{{ estimate.tone }}">
+              <span class="metric-estimate-label">{{ estimate.label }}</span>
+              <strong>{{ estimate.duration_text }}</strong>
+              <small>{{ estimate.hours_text }} hours</small>
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+{% else %}
+  <section class="app-panel app-panel-wide time-content-panel metric-history-empty text-center" aria-labelledby="no-estimator-metrics-heading">
+    <h2 class="h4 mb-2" id="no-estimator-metrics-heading">Create a Metric before estimating work</h2>
+    <p class="text-muted mb-3">You need a Metric and at least one recorded value to estimate a future duration.</p>
+    <a class="btn btn-primary" href="{{ url_for('metrics.create') }}">Create your first Metric</a>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var select = document.querySelector('[data-metric-select]');
+    var unit = document.querySelector('[data-target-unit]');
+    if (!select || !unit) return;
+    select.addEventListener('change', function () {
+      unit.textContent = select.options[select.selectedIndex].dataset.unit || 'units';
+    });
+  }());
+</script>
+{% endblock %}

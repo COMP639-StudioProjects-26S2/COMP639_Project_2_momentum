@@ -3955,3 +3955,284 @@ input {
     min-height: 0;
   }
 }
+
+/* Metric duration estimator (CMP2-46). */
+.metric-estimate-form-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--momentum-border);
+}
+
+.metric-estimate-form-copy {
+  max-width: 48rem;
+}
+
+.metric-estimate-form-copy h2 {
+  color: var(--momentum-navy);
+  font-size: clamp(1.35rem, 2vw, 1.65rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.metric-estimate-form-copy p {
+  color: var(--momentum-muted);
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+
+.metric-estimate-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.metric-history-range-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.metric-history-range-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #d5e0eb;
+  border-radius: 0.8rem;
+  background: #fbfdff;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.metric-history-range-option:has(input:checked) {
+  border-color: var(--momentum-blue);
+  background: #f1f7ff;
+  box-shadow: 0 0 0 3px rgba(23, 105, 170, 0.09);
+}
+
+.metric-history-range-option input {
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.metric-history-range-option span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.metric-history-range-option strong {
+  color: var(--momentum-navy);
+}
+
+.metric-history-range-option small {
+  color: var(--momentum-muted);
+  line-height: 1.4;
+}
+
+.metric-estimate-results-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--momentum-border);
+}
+
+.metric-estimate-sample-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.metric-estimate-sample-meta span {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #cedbea;
+  border-radius: 999px;
+  background: #f7faff;
+  color: var(--momentum-navy);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.metric-estimate-note {
+  color: var(--momentum-muted);
+  font-size: 0.92rem;
+}
+
+.metric-estimate-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.metric-estimate-cards-single {
+  grid-template-columns: minmax(16rem, 24rem);
+}
+
+.metric-estimate-card {
+  display: flex;
+  min-height: 9.25rem;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.25rem;
+  border: 1px solid #d4dfeb;
+  border-top-width: 4px;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.metric-estimate-card-best { border-top-color: #20815c; background: #f3fbf7; }
+.metric-estimate-card-average,
+.metric-estimate-card-single { border-top-color: var(--momentum-blue); background: #f3f8ff; }
+.metric-estimate-card-worst { border-top-color: #c47a20; background: #fff9f1; }
+
+.metric-estimate-label {
+  margin-bottom: 0.45rem;
+  color: var(--momentum-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.metric-estimate-card strong {
+  color: var(--momentum-navy);
+  font-size: clamp(1.55rem, 3vw, 2rem);
+  line-height: 1.15;
+}
+
+.metric-estimate-card small {
+  margin-top: 0.4rem;
+  color: var(--momentum-muted);
+}
+
+.metric-estimate-empty {
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border: 1px dashed #c8d6e6;
+  border-radius: 0.85rem;
+  background: #f8fbff;
+  text-align: center;
+}
+
+.metric-productivity-chart {
+  padding: 1.05rem 1.2rem 0.75rem;
+  border: 1px solid #e0e7ef;
+  border-radius: 0.85rem;
+  background: #f9fbfd;
+}
+
+.metric-productivity-chart-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.metric-productivity-chart-heading h3 {
+  color: #3f536b;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.metric-productivity-chart-heading p {
+  font-size: 0.82rem;
+}
+
+.metric-productivity-chart-heading > span {
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  background: #edf4fb;
+  color: var(--momentum-blue-dark);
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.metric-productivity-chart-canvas {
+  overflow-x: auto;
+  margin-top: 0.35rem;
+}
+
+.metric-productivity-chart svg {
+  display: block;
+  width: 100%;
+  min-width: 46rem;
+  height: clamp(15rem, 31vw, 18rem);
+}
+
+.metric-chart-gridline {
+  stroke: #dfe7ef;
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.metric-chart-baseline {
+  stroke: #b9c7d6;
+  stroke-width: 1.2;
+}
+
+.metric-chart-area {
+  fill: rgba(23, 105, 170, 0.08);
+}
+
+.metric-chart-line {
+  fill: none;
+  stroke: var(--momentum-blue);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.metric-chart-point {
+  fill: #fff;
+  stroke: var(--momentum-blue-dark);
+  stroke-width: 2.6;
+}
+
+.metric-chart-axis-label,
+.metric-chart-date-label {
+  fill: var(--momentum-muted);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.metric-estimate-output-heading {
+  margin-top: 1.6rem;
+}
+
+.metric-estimate-output-heading h3 {
+  color: var(--momentum-navy);
+  font-weight: 800;
+}
+
+.metric-estimate-output-heading p {
+  font-size: 0.9rem;
+}
+
+@media (max-width: 767.98px) {
+  .metric-estimate-fields,
+  .metric-history-range-options,
+  .metric-estimate-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-estimate-results-heading {
+    flex-direction: column;
+  }
+
+  .metric-productivity-chart-heading {
+    flex-direction: column;
+  }
+
+  .metric-estimate-sample-meta {
+    justify-content: flex-start;
+  }
+
+  .metric-estimate-cards-single {
+    grid-template-columns: 1fr;
+  }
+}

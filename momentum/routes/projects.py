@@ -340,6 +340,73 @@ def view_project(project_id):
     return render_project_overview(project_id, missing_status=403)
 
 
+@bp.get("/<int:project_id>/leaderboard")
+@login_required
+def project_leaderboard(project_id):
+    """Rank current project members by project-attributed achievements."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        project = accessible_project(cursor, project_id)
+        if project is None:
+            abort(403)
+
+        cursor.execute(
+            """
+            SELECT
+                u.user_id,
+                u.username,
+                u.first_name,
+                u.last_name,
+                pm.role,
+                COALESCE(SUM(ad.points), 0)::INTEGER AS achievement_points,
+                COUNT(ua.achievement_id)::INTEGER AS achievement_count,
+                MIN(ua.unlocked_at) AS first_achievement_at
+            FROM project_members AS pm
+            INNER JOIN users AS u ON u.user_id = pm.user_id
+            LEFT JOIN user_achievements AS ua
+              ON ua.user_id = pm.user_id
+             AND ua.project_id = pm.project_id
+             AND ua.unlocked_at IS NOT NULL
+            LEFT JOIN achievement_definitions AS ad
+              ON ad.achievement_id = ua.achievement_id
+            WHERE pm.project_id = %s
+            GROUP BY u.user_id, u.username, u.first_name, u.last_name, pm.role
+            ORDER BY
+                achievement_points DESC,
+                achievement_count DESC,
+                first_achievement_at ASC NULLS LAST,
+                LOWER(u.username),
+                u.user_id
+            """,
+            (project_id,),
+        )
+        rows = cursor.fetchall()
+
+    leaderboard = [
+        {
+            "rank": rank,
+            "user_id": row[0],
+            "username": row[1],
+            "display_name": " ".join(
+                value for value in (row[2], row[3]) if value
+            ) or row[1],
+            "role": str(row[4]).lower(),
+            "points": row[5],
+            "achievement_count": row[6],
+            "first_achievement_at": row[7],
+            "is_current_user": row[0] == session["user_id"],
+        }
+        for rank, row in enumerate(rows, start=1)
+    ]
+
+    return render_template(
+        "projects/leaderboard.html",
+        project=project,
+        project_role=project["current_user_role"],
+        leaderboard=leaderboard,
+    )
+
+
 def _parse_export_timestamp(value, label, errors):
     """Parse a browser datetime-local value in New Zealand local time."""
     if not value:

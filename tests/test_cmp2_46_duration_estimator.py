@@ -126,6 +126,8 @@ class DurationEstimatorRouteTests(unittest.TestCase):
         self.assertIn(b"Latest 10 records", response.data)
         self.assertIn(b"Historical productivity", response.data)
         self.assertIn(b"pages per hour, from oldest to newest", response.data)
+        self.assertIn(b'<details class="metric-productivity-chart mt-3">', response.data)
+        self.assertIn(b"metric-productivity-chart-toggle", response.data)
         self.assertIn(b"metric-chart-line", response.data)
         self.assertIn(b"metric-chart-area", response.data)
         self.assertIn(b'viewBox="0 0 900 292"', response.data)

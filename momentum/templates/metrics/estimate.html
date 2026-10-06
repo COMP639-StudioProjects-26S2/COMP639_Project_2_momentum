@@ -96,9 +96,9 @@
   {% if result %}
     <section class="app-panel app-panel-wide time-content-panel metric-estimate-results" aria-labelledby="estimate-results-heading">
       <div class="metric-estimate-results-heading">
-        <div>
-          <p class="time-page-eyebrow mb-1">Estimated duration</p>
-          <h2 class="h4 mb-1" id="estimate-results-heading">{{ result.target_quantity }} {{ selected_metric.unit }} of {{ selected_metric.name }}</h2>
+        <div class="metric-estimate-result-copy">
+          <p class="metric-estimate-result-label mb-1">Estimated duration</p>
+          <h2 class="mb-0" id="estimate-results-heading">{{ result.target_quantity }} {{ selected_metric.unit }} of {{ selected_metric.name }}</h2>
         </div>
         <div class="metric-estimate-sample-meta" aria-label="Estimation sample">
           <span>{{ result.sample_count }} {{ 'sample' if result.sample_count == 1 else 'samples' }}</span>
@@ -114,14 +114,17 @@
         </div>
       {% else %}
         {% if result.chart %}
-          <section class="metric-productivity-chart mt-3" aria-labelledby="productivity-chart-heading">
-            <div class="metric-productivity-chart-heading">
+          <details class="metric-productivity-chart mt-3">
+            <summary class="metric-productivity-chart-heading">
               <div>
                 <h3 class="mb-1" id="productivity-chart-heading">Historical productivity</h3>
                 <p class="text-muted mb-0">{{ selected_metric.unit }} per hour, from oldest to newest.</p>
               </div>
-              <span>{{ result.sample_count }} {{ 'record' if result.sample_count == 1 else 'records' }}</span>
-            </div>
+              <span class="metric-productivity-chart-controls">
+                <span class="metric-productivity-chart-count">{{ result.sample_count }} {{ 'record' if result.sample_count == 1 else 'records' }}</span>
+                <span class="metric-productivity-chart-toggle" aria-hidden="true"></span>
+              </span>
+            </summary>
             <div class="metric-productivity-chart-canvas">
               <svg viewBox="0 0 900 292" role="img" aria-labelledby="productivity-chart-heading productivity-chart-description">
                 <desc id="productivity-chart-description">Historical productivity rates for {{ selected_metric.name }} from {{ result.chart.first_date }} to {{ result.chart.last_date }}.</desc>
@@ -143,7 +146,7 @@
                 <text class="metric-chart-date-label" x="860" y="270" text-anchor="end">{{ result.chart.last_date }}</text>
               </svg>
             </div>
-          </section>
+          </details>
         {% endif %}
 
         <div class="metric-estimate-output-heading">

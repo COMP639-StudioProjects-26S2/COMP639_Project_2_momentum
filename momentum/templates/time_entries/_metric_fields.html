@@ -1,0 +1,79 @@
+{% if metric_access %}
+  <section class="time-entry-metrics mb-4" aria-labelledby="metric-values-heading">
+    <div class="time-entry-metrics-heading">
+      <div>
+        <h2 class="h5 mb-1" id="metric-values-heading">Measured output</h2>
+        <p class="text-muted mb-0">Select any outputs completed during this Time Entry.</p>
+      </div>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('metrics.index') }}">Manage Metrics</a>
+    </div>
+
+    {% if metric_inputs %}
+      <div class="metric-entry-grid mt-3">
+        {% for metric in metric_inputs %}
+          <div class="metric-entry-option{% if metric.selected %} is-selected{% endif %}">
+            <div class="form-check mb-2">
+              <input
+                class="form-check-input"
+                id="metric-selected-{{ metric.metric_id }}"
+                name="metric_ids"
+                type="checkbox"
+                value="{{ metric.metric_id }}"
+                data-metric-toggle
+                {% if metric.selected %}checked{% endif %}
+              >
+              <label class="form-check-label fw-semibold" for="metric-selected-{{ metric.metric_id }}">
+                {{ metric.name }}
+              </label>
+              {% if metric.archived %}<span class="badge text-bg-secondary ms-1">Archived</span>{% endif %}
+            </div>
+            {% if metric.description %}<p class="metric-entry-description">{{ metric.description }}</p>{% endif %}
+            <div class="input-group">
+              <input
+                class="form-control"
+                id="metric-value-{{ metric.metric_id }}"
+                name="metric_value_{{ metric.metric_id }}"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                value="{{ metric.value }}"
+                aria-label="Value for {{ metric.name }}"
+                data-metric-value
+                {% if not metric.selected %}disabled{% endif %}
+              >
+              <span class="input-group-text">{{ metric.unit }}</span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="metric-entry-empty mt-3">
+        You have no active Metrics yet. <a href="{{ url_for('metrics.create') }}">Create a Metric</a> to record measured output.
+      </div>
+    {% endif %}
+  </section>
+
+  <script>
+    document.querySelectorAll('[data-metric-toggle]').forEach(function (toggle) {
+      var card = toggle.closest('.metric-entry-option');
+      var valueInput = card.querySelector('[data-metric-value]');
+      toggle.addEventListener('change', function () {
+        valueInput.disabled = !toggle.checked;
+        card.classList.toggle('is-selected', toggle.checked);
+        if (toggle.checked) valueInput.focus();
+      });
+    });
+  </script>
+{% elif metric_inputs %}
+  <section class="time-entry-metrics-readonly mb-4" aria-labelledby="saved-metrics-heading">
+    <h2 class="h6 mb-2" id="saved-metrics-heading">Saved Metric values</h2>
+    <p class="text-muted small mb-3">These values remain part of the Time Entry. Renew Trial or Premium access to change them.</p>
+    {% set metric_values = [] %}
+    <div class="metric-value-list">
+      {% for metric in metric_inputs if metric.saved_value %}
+        <span class="metric-value-chip"><strong>{{ metric.saved_value }}</strong> {{ metric.unit }} <span>{{ metric.name }}</span></span>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}

@@ -1,6 +1,7 @@
 """Time-entry routes for SCRUM-48, SCRUM-51, SCRUM-53, and SCRUM-55."""
 
 import calendar as calendar_module
+import psycopg2
 
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -10,6 +11,14 @@ from psycopg2.errors import ExclusionViolation
 
 from ..db import get_db
 from ..achievements import award_achievements
+from ..metric_values import (
+    ENTRY_METRIC_VALUES_SQL,
+    insert_metric_values,
+    metric_form_state,
+    metric_values_from_row,
+    prepare_metric_inputs,
+    sync_metric_values,
+)
 from ..time_entry_validation import has_overlapping_time_entry
 from .projects import login_required
 
@@ -36,6 +45,25 @@ def current_user_id():
 def safe_internal_url(value, fallback):
     """Accept a local return path without allowing an external redirect."""
     return value if value and value.startswith("/") and not value.startswith("//") else fallback
+
+
+def metric_submission_present(form):
+    """Return whether a request attempted to change Time Entry Metrics."""
+    return bool(form.getlist("metric_ids")) or any(
+        key.startswith("metric_value_") for key in form.keys()
+    )
+
+
+def current_metric_form_state(connection, user_id, entry_id=None):
+    """Load Metric controls only for a session that may have paid access.
+
+    The database helper still makes the authoritative tier decision. The
+    session check avoids an unnecessary query for Free users and preserves
+    the existing Time Entry path for them.
+    """
+    if session.get("subscription_status", "free") not in {"trial", "premium"}:
+        return False, []
+    return metric_form_state(connection, user_id, entry_id)
 
 
 def accessible_project(project_id, user_id):
@@ -306,7 +334,8 @@ def overall_timeline():
                 te.start_timestamp,
                 te.end_timestamp,
                 te.activity,
-                te.description
+                te.description,
+                {ENTRY_METRIC_VALUES_SQL} AS metric_values
             FROM time_entries AS te
             INNER JOIN project_members AS pm
                 ON pm.project_id = te.project_id
@@ -334,6 +363,7 @@ def overall_timeline():
                 "end_timestamp": display_timestamp(row[4]),
                 "activity": row[5],
                 "description": row[6],
+                "metric_values": metric_values_from_row(row),
                 "duration_hours": f"{duration_hours:.2f}",
                 "can_quick_update": not any(filters.values())
                 and quick_update_available
@@ -462,7 +492,7 @@ def calendar_view():
 
     with connection.cursor() as cursor:
         cursor.execute(
-            """
+            f"""
             SELECT
                 te.time_entry_id,
                 p.project_id,
@@ -470,7 +500,8 @@ def calendar_view():
                 te.start_timestamp,
                 te.end_timestamp,
                 te.activity,
-                te.description
+                te.description,
+                {ENTRY_METRIC_VALUES_SQL} AS metric_values
             FROM time_entries AS te
             INNER JOIN project_members AS pm
                 ON pm.project_id = te.project_id
@@ -526,6 +557,7 @@ def calendar_view():
                     "is_active": entry_is_active(start_value, end_value),
                     "activity": row[5],
                     "description": row[6],
+                    "metric_values": metric_values_from_row(row),
                     "start_minutes": start_minutes,
                     "duration_minutes": duration_minutes,
                     "is_continuation": segment_start > start_value,
@@ -701,6 +733,11 @@ def create_from_timeline():
         )
         projects = cursor.fetchall()
 
+    metric_access, available_metrics = current_metric_form_state(connection, user_id)
+    metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+        available_metrics
+    )
+
     today = datetime.now(user_time_zone()).date().isoformat()
     form = {
         "project_id": request.args.get("project_id", ""),
@@ -716,6 +753,16 @@ def create_from_timeline():
     if request.method == "POST":
         form = form_values(request.form)
         selected_project = None
+
+        if not metric_access and metric_submission_present(request.form):
+            metric_errors = [
+                "An active Trial or Premium subscription is required to add Metric values."
+            ]
+        else:
+            metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+                available_metrics, request.form
+            )
+        errors.extend(metric_errors)
 
         if not form["project_id"]:
             errors.append("Select a project.")
@@ -749,6 +796,7 @@ def create_from_timeline():
                             (project_id, user_id, start_timestamp, end_timestamp,
                              activity, description)
                         VALUES (%s, %s, %s, %s, %s, %s)
+                        RETURNING time_entry_id
                         """,
                         (
                             selected_project[0],
@@ -759,6 +807,8 @@ def create_from_timeline():
                             form["description"] or None,
                         ),
                     )
+                    new_entry_id = cursor.fetchone()[0]
+                    insert_metric_values(cursor, new_entry_id, metric_values)
                 newly_unlocked = award_achievements(
                     connection,
                     user_id,
@@ -769,6 +819,12 @@ def create_from_timeline():
             except ExclusionViolation:
                 connection.rollback()
                 errors.append("This entry overlaps another one of your time entries.")
+            except psycopg2.Error:
+                connection.rollback()
+                errors.append(
+                    "The Time Entry and its Metric values could not be saved. "
+                    "Check the values and try again."
+                )
 
             if not errors:
                 flash("Time entry recorded successfully.", "success")
@@ -786,6 +842,8 @@ def create_from_timeline():
         form=form,
         errors=errors,
         return_url=return_url,
+        metric_access=metric_access,
+        metric_inputs=metric_inputs,
     )
 
 
@@ -801,6 +859,12 @@ def create(project_id):
     if project is None:
         abort(403)
 
+    connection = get_db()
+    metric_access, available_metrics = current_metric_form_state(connection, user_id)
+    metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+        available_metrics
+    )
+
     if request.method == "GET":
         return render_template(
             "time_entries/create.html",
@@ -810,14 +874,26 @@ def create(project_id):
                 "end_date": datetime.now(user_time_zone()).date().isoformat(),
             },
             errors=[],
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
         )
 
     form = form_values(request.form)
     start_timestamp, end_timestamp, errors = validate_time_entry(form)
+    if not metric_access and metric_submission_present(request.form):
+        metric_errors = [
+            "An active Trial or Premium subscription is required to add Metric values."
+        ]
+    else:
+        metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+            available_metrics, request.form
+        )
+    errors.extend(metric_errors)
     if errors:
-        return render_template("time_entries/create.html", project=project, form=form, errors=errors), 400
-
-    connection = get_db()
+        return render_template(
+            "time_entries/create.html", project=project, form=form, errors=errors,
+            metric_access=metric_access, metric_inputs=metric_inputs,
+        ), 400
 
     # SCRUM-50: Check every project entry owned by this user before saving.
     # The database exclusion constraint remains the final protection against
@@ -837,6 +913,8 @@ def create(project_id):
                     "This time entry conflicts with an existing entry. "
                     "Choose a different time range."
                 ],
+                metric_access=metric_access,
+                metric_inputs=metric_inputs,
             ),
             409,
         )
@@ -848,6 +926,7 @@ def create(project_id):
                 INSERT INTO time_entries
                     (project_id, user_id, start_timestamp, end_timestamp, activity, description)
                 VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING time_entry_id
                 """,
                 (
                     project[0],
@@ -858,6 +937,8 @@ def create(project_id):
                     form["description"] or None,
                 ),
             )
+            new_entry_id = cursor.fetchone()[0]
+            insert_metric_values(cursor, new_entry_id, metric_values)
         newly_unlocked = award_achievements(
             connection,
             user_id,
@@ -873,8 +954,24 @@ def create(project_id):
                 project=project,
                 form=form,
                 errors=["This entry overlaps another time entry. Choose a different time range."],
+                metric_access=metric_access,
+                metric_inputs=metric_inputs,
             ),
             409,
+        )
+    except psycopg2.Error:
+        connection.rollback()
+        return (
+            render_template(
+                "time_entries/create.html", project=project, form=form,
+                errors=[
+                    "The Time Entry and its Metric values could not be saved. "
+                    "Check the values and try again."
+                ],
+                metric_access=metric_access,
+                metric_inputs=metric_inputs,
+            ),
+            400,
         )
 
     flash("Time entry recorded successfully.", "success")
@@ -1076,20 +1173,38 @@ def edit(entry_id):
         abort(404)
 
     project = (entry[1], entry[2])
+    metric_access, available_metrics = current_metric_form_state(
+        connection, user_id, entry_id
+    )
+    metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+        available_metrics
+    )
     return_url = safe_internal_url(
         request.values.get("next"),
         url_for("projects.view_project", project_id=entry[1]),
     )
     if request.method == "GET":
         return render_template(
-            "time_entries/edit.html", project=project, form=entry_form(entry), errors=[], return_url=return_url
+            "time_entries/edit.html", project=project, form=entry_form(entry), errors=[], return_url=return_url,
+            metric_access=metric_access, metric_inputs=metric_inputs,
         )
 
     form = form_values(request.form)
     start_timestamp, end_timestamp, errors = validate_time_entry(form)
+    change_metrics = metric_access or metric_submission_present(request.form)
+    if not metric_access and metric_submission_present(request.form):
+        metric_errors = [
+            "An active Trial or Premium subscription is required to change Metric values."
+        ]
+    elif metric_access:
+        metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
+            available_metrics, request.form
+        )
+    errors.extend(metric_errors)
     if errors:
         return render_template(
-            "time_entries/edit.html", project=project, form=form, errors=errors, return_url=return_url
+            "time_entries/edit.html", project=project, form=form, errors=errors, return_url=return_url,
+            metric_access=metric_access, metric_inputs=metric_inputs,
         ), 400
 
     if has_overlapping_time_entry(
@@ -1105,6 +1220,8 @@ def edit(entry_id):
             form=form,
             errors=["This time entry conflicts with an existing entry. Choose a different time range."],
             return_url=return_url,
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
         ), 409
 
     try:
@@ -1119,6 +1236,10 @@ def edit(entry_id):
                 (start_timestamp, end_timestamp, form["activity"],
                  form["description"] or None, entry_id, user_id),
             )
+            if change_metrics:
+                sync_metric_values(
+                    cursor, entry_id, metric_values, available_metrics
+                )
         newly_unlocked = award_achievements(
             connection,
             user_id,
@@ -1131,7 +1252,18 @@ def edit(entry_id):
         return render_template(
             "time_entries/edit.html", project=project, form=form, return_url=return_url,
             errors=["This entry overlaps another time entry. Choose a different time range."],
+            metric_access=metric_access, metric_inputs=metric_inputs,
         ), 409
+    except psycopg2.Error:
+        connection.rollback()
+        return render_template(
+            "time_entries/edit.html", project=project, form=form, return_url=return_url,
+            errors=[
+                "The Time Entry and its Metric values could not be saved. "
+                "Check the values and try again."
+            ],
+            metric_access=metric_access, metric_inputs=metric_inputs,
+        ), 400
 
     flash("Time entry updated successfully.", "success")
     for achievement in newly_unlocked:

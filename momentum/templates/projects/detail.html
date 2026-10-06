@@ -181,7 +181,7 @@
         <div class="table-responsive">
           <table class="table table-striped align-middle mb-0">
             <thead>
-              <tr><th>User</th><th>Start</th><th>End</th><th>Duration</th><th>Activity</th><th>Description</th><th class="project-entry-actions-heading">Actions</th></tr>
+              <tr><th>User</th><th>Start</th><th>End</th><th>Duration</th><th>Activity</th><th>Description</th><th>Metrics</th><th class="project-entry-actions-heading">Actions</th></tr>
             </thead>
             <tbody>
               {% for entry in entries %}
@@ -192,6 +192,7 @@
                   <td>{{ entry.duration_hours }} hours</td>
                   <td>{{ entry.activity }}</td>
                   <td>{{ entry.description or '—' }}</td>
+                  <td>{% set metric_values = entry.metric_values %}{% include "time_entries/_metric_values.html" %}</td>
                   <td class="project-entry-actions-cell">
                     {% if not project.is_archived and entry.user_id == session.user_id and project_role|lower in ['owner', 'collaborator'] %}
                       <div class="project-entry-actions" role="group" aria-label="Actions for {{ entry.activity }}">

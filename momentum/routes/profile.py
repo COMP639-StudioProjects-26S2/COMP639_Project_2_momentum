@@ -80,6 +80,31 @@ def fetch_profile(cursor, user_id):
     return profile_from_row(cursor.fetchone())
 
 
+def fetch_earned_achievements(cursor, user_id):
+    """Load only permanently unlocked achievements owned by this profile."""
+    cursor.execute(
+        """
+        SELECT ad.name, ad.description, ad.icon_path, ua.unlocked_at
+        FROM user_achievements AS ua
+        INNER JOIN achievement_definitions AS ad
+          ON ad.achievement_id = ua.achievement_id
+        WHERE ua.user_id = %s
+          AND ua.unlocked_at IS NOT NULL
+        ORDER BY ua.unlocked_at DESC, ad.achievement_id DESC
+        """,
+        (user_id,),
+    )
+    return [
+        {
+            "name": row[0],
+            "description": row[1],
+            "icon_path": row[2],
+            "unlocked_at": row[3],
+        }
+        for row in cursor.fetchall()
+    ]
+
+
 def form_values(form):
     """Return stripped, safely redisplayable values from the profile form."""
     return {
@@ -154,7 +179,7 @@ def remove_stored_image(filename):
         current_app.logger.warning("Could not remove profile image %s", filename)
 
 
-def render_profile(profile, values, errors=(), status_code=200):
+def render_profile(profile, values, achievements=(), errors=(), status_code=200):
     """Render the profile page consistently for GET and failed POST requests."""
     return (
         render_template(
@@ -164,6 +189,7 @@ def render_profile(profile, values, errors=(), status_code=200):
             errors=errors,
             maximum_image_mb=current_app.config["PROFILE_IMAGE_MAX_BYTES"] // (1024 * 1024),
             timezone_choices=TIMEZONE_CHOICES,
+            achievements=achievements,
         ),
         status_code,
     )
@@ -177,6 +203,11 @@ def profile():
     connection = get_db()
     with connection.cursor() as cursor:
         current_profile = fetch_profile(cursor, user_id)
+        earned_achievements = (
+            fetch_earned_achievements(cursor, user_id)
+            if current_profile is not None
+            else []
+        )
 
     if current_profile is None:
         session.clear()
@@ -196,6 +227,7 @@ def profile():
                 "description": current_profile["description"],
                 "timezone": current_profile["timezone"],
             },
+            earned_achievements,
         )
 
     values = form_values(request.form)
@@ -220,7 +252,9 @@ def profile():
     errors.extend(image_errors)
     if errors:
         status_code = 409 if any("already in use" in error for error in errors) else 400
-        return render_profile(current_profile, values, errors, status_code)
+        return render_profile(
+            current_profile, values, earned_achievements, errors, status_code
+        )
 
     new_image_filename = None
     if image_data is not None:
@@ -233,6 +267,7 @@ def profile():
             return render_profile(
                 current_profile,
                 values,
+                earned_achievements,
                 ["The profile image could not be saved. Try again."],
                 500,
             )
@@ -272,6 +307,7 @@ def profile():
         return render_profile(
             current_profile,
             values,
+            earned_achievements,
             ["That email address is already in use."],
             409,
         )

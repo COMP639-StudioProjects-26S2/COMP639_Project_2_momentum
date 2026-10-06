@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import psycopg2
 from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
 
-from ..achievements import award_achievements
+from ..achievements import award_achievements, queue_achievement_notifications
 from ..db import get_db
 from ..time_entry_validation import has_overlapping_time_entry
 from .project_tasks import has_active_task_tier, task_is_overdue
@@ -563,12 +563,7 @@ def pause_task(project_id, task_id):
         raise
 
     flash("Task paused. This session was saved as a time entry.", "success")
-    for achievement in achievements:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(achievements)
     return redirect(url_for("task_work_sessions.task_work", project_id=project_id))
 
 
@@ -657,10 +652,5 @@ def complete_task(project_id, task_id):
         raise
 
     flash("Task completed and its elapsed time was saved.", "success")
-    for achievement in achievements:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(achievements)
     return redirect(url_for("task_work_sessions.task_work", project_id=project_id))

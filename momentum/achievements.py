@@ -1,5 +1,7 @@
 """Automatic achievement progress and award evaluation for CMP2-14."""
 
+from flask import flash
+
 
 ACHIEVEMENT_METRICS = {
     "owned_projects": "Projects owned",
@@ -101,6 +103,8 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                 SELECT
                     ad.achievement_id,
                     ad.name,
+                    ad.description,
+                    ad.icon_path,
                     ad.points,
                     cp.progress_value,
                     ad.target_value,
@@ -116,19 +120,21 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                   AND ad.is_active
             ),
             newly_unlocked AS (
-                SELECT achievement_id, name, points
+                SELECT achievement_id, name, description, icon_path, points
                 FROM candidates
                 WHERE NOT was_unlocked AND progress_value >= target_value
             ),
             progress_update AS (
                 INSERT INTO user_achievements
                     (user_id, achievement_id, project_id,
-                     progress_value, unlocked_at)
+                     progress_value, unlocked_at, notification_seen_at)
                 SELECT
                     %s,
                     achievement_id,
                     CASE WHEN progress_value >= target_value THEN %s ELSE NULL END,
                     progress_value,
+                    CASE WHEN progress_value >= target_value
+                         THEN CURRENT_TIMESTAMP ELSE NULL END,
                     CASE WHEN progress_value >= target_value
                          THEN CURRENT_TIMESTAMP ELSE NULL END
                 FROM candidates
@@ -143,10 +149,17 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
                     unlocked_at = COALESCE(
                         user_achievements.unlocked_at,
                         EXCLUDED.unlocked_at
-                    )
+                    ),
+                    notification_seen_at = CASE
+                        WHEN user_achievements.unlocked_at IS NULL
+                             AND EXCLUDED.unlocked_at IS NOT NULL
+                        THEN EXCLUDED.notification_seen_at
+                        ELSE user_achievements.notification_seen_at
+                    END
                 RETURNING achievement_id
             )
-            SELECT nu.achievement_id, nu.name, nu.points
+            SELECT nu.achievement_id, nu.name, nu.description,
+                   nu.icon_path, nu.points
             FROM newly_unlocked AS nu
             INNER JOIN progress_update AS pu
               ON pu.achievement_id = nu.achievement_id
@@ -155,8 +168,34 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
             (user_id, user_id, user_id, user_id, project_id),
         )
         return [
-            {"achievement_id": row[0], "name": row[1], "points": row[2]}
+            {
+                "achievement_id": row[0],
+                "name": row[1],
+                "reason": row[2],
+                "icon_path": row[3],
+                "points": row[4],
+            }
             for row in cursor.fetchall()
         ]
     finally:
         cursor.close()
+
+
+def queue_achievement_notifications(achievements):
+    """Queue one grouped, single-use notification for newly unlocked awards."""
+    if not achievements:
+        return
+
+    notifications = []
+    for achievement in achievements:
+        notifications.append(
+            {
+                "name": achievement["name"],
+                "reason": achievement.get("reason")
+                or "You reached this achievement's requirement.",
+                "icon_path": achievement.get("icon_path")
+                or "/static/images/achievements/trophy.svg",
+                "points": achievement.get("points", 0),
+            }
+        )
+    flash(notifications, "achievement_unlocks")

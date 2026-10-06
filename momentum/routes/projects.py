@@ -24,7 +24,7 @@ from flask import (
 )
 
 from ..db import assert_export_allowed, export_error_message, get_db, validate_export_request
-from ..achievements import award_achievements
+from ..achievements import award_achievements, queue_achievement_notifications
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 
@@ -1346,12 +1346,7 @@ def create():
         raise
 
     flash("Project created successfully.", "success")
-    for achievement in newly_unlocked:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(newly_unlocked)
 
     # The shared project-list story will provide this page.
     return redirect("/projects")

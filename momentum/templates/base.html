@@ -231,7 +231,41 @@
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-          <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+          {% if category == 'achievement_unlocks' %}
+            <div class="achievement-fireworks" aria-hidden="true">
+              {% for burst in range(3) %}
+                <span class="achievement-firework-burst achievement-firework-burst-{{ burst + 1 }}">
+                  {% for particle in range(12) %}<i style="--particle: {{ particle }}"></i>{% endfor %}
+                </span>
+              {% endfor %}
+            </div>
+            <aside class="achievement-notification alert" role="status" aria-labelledby="achievement-notification-title-{{ loop.index }}">
+              <div class="achievement-notification-heading">
+                <div>
+                  <p>Achievement{{ 's' if message|length > 1 else '' }} unlocked</p>
+                  <h2 id="achievement-notification-title-{{ loop.index }}">
+                    {% if message|length > 1 %}You unlocked {{ message|length }} achievements!{% else %}You did it!{% endif %}
+                  </h2>
+                </div>
+                <button class="btn-close" type="button" aria-label="Dismiss achievement notification" data-bs-dismiss="alert"></button>
+              </div>
+              <div class="achievement-notification-list">
+                {% for achievement in message %}
+                  <article class="achievement-notification-item">
+                    <span class="achievement-notification-icon" aria-hidden="true"><img src="{{ achievement.icon_path }}" alt=""></span>
+                    <div>
+                      <h3>{{ achievement.name }}</h3>
+                      <p>{{ achievement.reason }}</p>
+                    </div>
+                    <strong>+{{ achievement.points }} points</strong>
+                  </article>
+                {% endfor %}
+              </div>
+              <a class="achievement-notification-link" href="{{ url_for('achievement_catalogue.catalogue') }}">View my achievements <span aria-hidden="true">&rarr;</span></a>
+            </aside>
+          {% else %}
+            <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+          {% endif %}
         {% endfor %}
       {% endwith %}
       {% block content %}{% endblock %}
@@ -304,6 +338,9 @@
             - (viewTabs.clientWidth - activeViewTab.clientWidth) / 2;
         });
       }
+      window.setTimeout(() => {
+        document.querySelectorAll(".achievement-fireworks").forEach((fireworks) => fireworks.remove());
+      }, 2600);
     </script>
     {% block scripts %}{% endblock %}
   </body>

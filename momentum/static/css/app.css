@@ -3553,3 +3553,143 @@ input {
   .task-work-action { border-top: 1px solid var(--momentum-border); border-left: 0; }
   .task-work-button-row { grid-template-columns: 1fr; }
 }
+/* CMP2-43 personal Metric management */
+.metric-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.metric-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, auto) auto;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.2rem 1.3rem;
+  border: 1px solid var(--momentum-border);
+  border-radius: 0.9rem;
+  background: #fff;
+  box-shadow: 0 0.25rem 0.75rem rgb(18 53 91 / 5%);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.metric-card:hover {
+  border-color: #9fc3df;
+  box-shadow: 0 0.55rem 1.1rem rgb(18 53 91 / 9%);
+}
+
+.metric-card-copy {
+  min-width: 0;
+}
+
+.metric-card-copy h3 {
+  margin: 0;
+  color: var(--momentum-navy);
+  font-size: 1.08rem;
+  font-weight: 750;
+}
+
+.metric-card-copy p {
+  margin: 0.35rem 0 0;
+  color: var(--momentum-muted);
+  font-size: 0.9rem;
+}
+
+.metric-card-copy .metric-description-empty {
+  color: #8993a0;
+  font-style: italic;
+}
+
+.metric-card-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+  padding: 0 1.25rem;
+  border-right: 1px solid var(--momentum-border);
+  border-left: 1px solid var(--momentum-border);
+}
+
+.metric-card-meta > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.metric-meta-label {
+  color: var(--momentum-muted);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.metric-unit,
+.metric-status {
+  overflow: hidden;
+  color: var(--momentum-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-status {
+  color: var(--momentum-teal);
+}
+
+.metric-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.metric-card-actions form {
+  margin: 0;
+}
+
+.metric-card-actions .btn {
+  min-width: 4.6rem;
+}
+
+@media (max-width: 991.98px) {
+  .metric-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .metric-card-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding: 0.9rem 0 0;
+    border-top: 1px solid var(--momentum-border);
+    border-right: 0;
+    border-left: 0;
+  }
+
+  .metric-card-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .metric-card {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .metric-card-meta,
+  .metric-card-actions {
+    grid-column: 1;
+  }
+
+  .metric-card-meta {
+    grid-row: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-card-actions {
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}

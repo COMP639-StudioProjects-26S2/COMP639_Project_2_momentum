@@ -12,6 +12,7 @@
     </div>
     {% if not feature_locked %}
       <div class="d-flex flex-wrap gap-2">
+        {% if active_metrics or archived_metrics %}<a class="btn btn-outline-secondary" href="{{ url_for('metrics.estimate') }}">Estimate work</a>{% endif %}
         {% if active_metrics or archived_metrics %}<a class="btn btn-outline-primary" href="{{ url_for('metrics.history') }}">View history</a>{% endif %}
         <a class="btn btn-primary" href="{{ url_for('metrics.create') }}">Create metric</a>
       </div>

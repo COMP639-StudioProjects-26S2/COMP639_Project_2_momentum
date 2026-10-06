@@ -17,7 +17,10 @@
       <h1 id="metric-history-heading" class="mb-2">Metric performance</h1>
       <p class="text-muted mb-0">Review measured output and the rate achieved during each Time Entry.</p>
     </div>
-    <a class="btn btn-outline-secondary" href="{{ url_for('metrics.index') }}">Manage Metrics</a>
+    <div class="d-flex flex-wrap gap-2">
+      {% if selected_metric %}<a class="btn btn-primary" href="{{ url_for('metrics.estimate', metric_id=selected_metric.metric_id) }}">Estimate duration</a>{% endif %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('metrics.index') }}">Manage Metrics</a>
+    </div>
   </div>
 </section>
 

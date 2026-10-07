@@ -34,10 +34,15 @@
         <label class="form-label" for="due_date">Due date <span aria-label="optional">(optional)</span></label>
         <input class="form-control" id="due_date" name="due_date" type="date" value="{{ form.get('due_date', '') }}">
       </div>
+      {% include "projects/_metric_fields.html" %}
       <div class="d-flex flex-column flex-sm-row gap-2">
         <a class="btn btn-outline-secondary" href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}">Cancel</a>
         <button class="btn btn-primary" type="submit">Create task</button>
       </div>
     </form>
   </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/task-metric-target.js') }}"></script>
 {% endblock %}

@@ -49,6 +49,10 @@ def create_app(test_config=None):
     from .routes.subscription_trial import bp as subscription_trial_bp
     from .routes.subscription_management import bp as subscription_management_bp
     from .routes.achievement_definitions import bp as achievement_definitions_bp
+
+    from .routes.task_metrics import bp as task_metrics_bp
+
+    app.register_blueprint(task_metrics_bp)
     from .routes.tracking_goals import bp as tracking_goals_bp
     from .routes.achievement_catalogue import bp as achievement_catalogue_bp
     from .routes.metrics import bp as metrics_bp

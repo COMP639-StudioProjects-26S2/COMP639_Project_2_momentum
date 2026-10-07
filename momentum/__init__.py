@@ -21,6 +21,16 @@ def create_app(test_config=None):
             app.instance_path, "project_cover_images"
         ),
         PROJECT_COVER_IMAGE_MAX_BYTES=5 * 1024 * 1024,
+        OPENROUTER_API_KEY=os.environ.get("OPENROUTER_API_KEY", ""),
+        OPENROUTER_API_URL=os.environ.get(
+            "OPENROUTER_API_URL",
+            "https://openrouter.ai/api/v1/chat/completions",
+        ),
+        OPENROUTER_MODEL=os.environ.get(
+            "OPENROUTER_MODEL", "google/gemini-3.1-flash-lite"
+        ),
+        OPENROUTER_TIMEOUT=float(os.environ.get("OPENROUTER_TIMEOUT", "20")),
+        APP_PUBLIC_URL=os.environ.get("APP_PUBLIC_URL", ""),
     )
 
     if test_config is not None:

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Task planning insight | Momentum{% endblock %}
+
+{% block content %}
+<nav class="page-return-nav" aria-label="Return to task work">
+  <a class="page-return-link" href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}">
+    <span class="page-return-arrow" aria-hidden="true">&larr;</span>
+    <span>Back to {{ project.name }} tasks</span>
+  </a>
+</nav>
+
+<section class="time-page-hero mb-4" aria-labelledby="task-insight-title">
+  <div>
+    <p class="time-page-eyebrow mb-2">Task planning</p>
+    <h1 id="task-insight-title" class="mb-2">{{ task.title }}</h1>
+    <p class="text-muted mb-0">Plan this Metric target using your own recorded performance.</p>
+  </div>
+</section>
+
+<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="task-estimate-title">
+  <div class="metric-estimate-results-heading">
+    <div class="metric-estimate-result-copy">
+      <p class="metric-estimate-result-label mb-1">Metric target</p>
+      <h2 class="mb-0" id="task-estimate-title">{{ result.target_quantity }} {{ metric.unit }} of {{ metric.name }}</h2>
+    </div>
+    <div class="metric-estimate-sample-meta" aria-label="Estimation sample">
+      <span>{{ result.sample_count }} {{ 'sample' if result.sample_count == 1 else 'samples' }}</span>
+      <span>{{ result.range_label }}</span>
+      {% if task.due_date %}<span>Due {{ task.due_date.strftime('%d %b %Y') }}</span>{% endif %}
+    </div>
+  </div>
+
+  {% if result.insufficient %}
+    <div class="metric-estimate-empty mt-4" role="status">
+      <h3 class="h5 mb-2">Not enough history for an estimate</h3>
+      <p class="text-muted mb-0">Record this Metric against a completed Time Entry before requesting planning advice.</p>
+    </div>
+  {% else %}
+    <div class="metric-estimate-output-heading">
+      <h3 class="h5 mb-1">Duration estimate</h3>
+      <p class="text-muted mb-0">Official values calculated from your selected history.</p>
+    </div>
+    <div class="metric-estimate-cards{% if result.single_sample %} metric-estimate-cards-single{% endif %} mt-3">
+      {% for estimate in result.estimates %}
+        <article class="metric-estimate-card metric-estimate-card-{{ estimate.tone }}">
+          <span class="metric-estimate-label">{{ estimate.label }}</span>
+          <strong>{{ estimate.duration_text }}</strong>
+          <small>{{ estimate.hours_text }} hours</small>
+        </article>
+      {% endfor %}
+    </div>
+
+    <section class="metric-ai-panel mt-4" aria-label="AI task planning guidance">
+      <div class="metric-ai-panel-heading">
+        <div class="metric-ai-copy">
+          <p class="mb-1">Get practical guidance on your productivity trend and how to schedule this task.</p>
+          <small>AI-generated advice. Only anonymous statistics are shared; personal and sensitive data remain protected.</small>
+        </div>
+        {% if result.sample_count >= ai_min_history %}
+          <form method="post">
+            <button class="btn btn-outline-primary" type="submit">Generate planning advice</button>
+          </form>
+        {% endif %}
+      </div>
+      {% if ai_insight %}
+        <div class="metric-ai-response mt-3" role="status"><p class="mb-0">{{ ai_insight }}</p></div>
+      {% elif ai_message %}
+        <div class="alert alert-warning mt-3 mb-0" role="status">{{ ai_message }}</div>
+      {% elif result.sample_count < ai_min_history %}
+        <p class="metric-ai-unavailable mt-3 mb-0">At least two valid records are needed before AI planning advice can be generated.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</section>
+{% endblock %}

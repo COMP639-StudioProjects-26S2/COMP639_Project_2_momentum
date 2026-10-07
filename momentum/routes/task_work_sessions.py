@@ -276,12 +276,22 @@ def task_work(project_id):
                 tracked.session_count,
                 tracked.total_seconds,
                 task.created_by_user_id,
-                task.assigned_to_user_id
+                task.assigned_to_user_id,
+                target.metric_id,
+                target.target_value,
+                target.estimate_user_id,
+                target.history_mode,
+                target_metric.name,
+                target_metric.unit
             FROM todo_tasks AS task
             INNER JOIN users AS creator
                 ON creator.user_id = task.created_by_user_id
             LEFT JOIN users AS assignee
                 ON assignee.user_id = task.assigned_to_user_id
+            LEFT JOIN todo_task_metric_targets AS target
+                ON target.task_id = task.task_id
+            LEFT JOIN metric_definitions AS target_metric
+                ON target_metric.metric_id = target.metric_id
             LEFT JOIN LATERAL (
                 SELECT session_id, user_id, started_at
                 FROM todo_task_sessions
@@ -346,6 +356,18 @@ def task_work(project_id):
                     "tracked_duration": display_duration(row[18]),
                     "created_by_user_id": row[19] if len(row) > 19 else None,
                     "assigned_to_user_id": row[20] if len(row) > 20 else None,
+                    "metric_target": (
+                        {
+                            "metric_id": row[21],
+                            "target_value": row[22],
+                            "estimate_user_id": row[23],
+                            "history_mode": row[24],
+                            "metric_name": row[25],
+                            "unit": row[26],
+                        }
+                        if len(row) > 21 and row[21] is not None
+                        else None
+                    ),
                 }
             )
 

@@ -165,6 +165,31 @@
             </article>
           {% endfor %}
         </div>
+
+        <section class="metric-ai-panel mt-4" aria-label="AI estimate guidance">
+          <div class="metric-ai-panel-heading">
+            <div class="metric-ai-copy">
+              <p class="mb-1">Get practical guidance on your productivity trend and how to plan around this estimate.</p>
+              <small>AI-generated advice. Only anonymous statistics are shared; personal and sensitive data remain protected.</small>
+            </div>
+            {% if result.sample_count >= 2 %}
+              <form method="post">
+                <input type="hidden" name="metric_id" value="{{ form.metric_id }}">
+                <input type="hidden" name="target_quantity" value="{{ form.target_quantity }}">
+                <input type="hidden" name="history_range" value="{{ form.history_range }}">
+                <input type="hidden" name="action" value="ai_insight">
+                <button class="btn btn-outline-primary" type="submit">Generate AI insight</button>
+              </form>
+            {% endif %}
+          </div>
+          {% if ai_insight %}
+            <div class="metric-ai-response mt-3" role="status"><p class="mb-0">{{ ai_insight }}</p></div>
+          {% elif ai_message %}
+            <div class="alert alert-warning mt-3 mb-0" role="status">{{ ai_message }}</div>
+          {% elif result.sample_count < 2 %}
+            <p class="metric-ai-unavailable mt-3 mb-0">At least two valid records are needed to explain a productivity trend.</p>
+          {% endif %}
+        </section>
       {% endif %}
     </section>
   {% endif %}

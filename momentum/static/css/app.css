@@ -3853,6 +3853,25 @@ input {
 .task-actual-metric-fields .form-select,
 .task-actual-metric-fields .form-control { font-size: 0.82rem; }
 
+.task-metric-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #cfe0f1;
+  border-radius: 0.8rem;
+  background: #f5f9fe;
+}
+
+.task-metric-target > div {
+  display: grid;
+  gap: 0.12rem;
+}
+
+.task-metric-target strong { color: var(--momentum-navy); }
+.task-metric-target small { color: var(--momentum-muted); }
+
 .task-work-action {
   display: flex;
   min-height: 100%;
@@ -4468,6 +4487,50 @@ input {
   font-size: 0.9rem;
 }
 
+.metric-ai-panel {
+  padding: clamp(1.1rem, 3vw, 1.4rem);
+  border: 1px solid #cfddec;
+  border-radius: 0.9rem;
+  background: #f7faff;
+}
+
+.metric-ai-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.metric-ai-copy p {
+  max-width: 44rem;
+  color: var(--momentum-navy);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.metric-ai-copy small {
+  display: block;
+  max-width: 48rem;
+  color: var(--momentum-muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.metric-ai-response {
+  padding: 1rem 1.1rem;
+  border-left: 4px solid var(--momentum-blue);
+  border-radius: 0.25rem 0.7rem 0.7rem 0.25rem;
+  background: #fff;
+  color: var(--momentum-ink);
+  line-height: 1.65;
+}
+
+.metric-ai-unavailable {
+  color: var(--momentum-muted);
+  font-size: 0.88rem;
+}
+
 @media (max-width: 767.98px) {
   .metric-estimate-fields,
   .metric-history-range-options,
@@ -4489,5 +4552,16 @@ input {
 
   .metric-estimate-cards-single {
     grid-template-columns: 1fr;
+  }
+
+  .metric-ai-panel-heading,
+  .task-metric-target {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .metric-ai-panel-heading .btn,
+  .task-metric-target .btn {
+    width: 100%;
   }
 }

@@ -15,12 +15,14 @@ from flask import (
     url_for,
 )
 
+from ..ai_insights import AIInsightUnavailable, generate_metric_insight
 from ..db import get_db
-from .projects import login_required
+from .projects import accessible_project, login_required
 
 
 bp = Blueprint("metrics", __name__, url_prefix="/metrics")
 ACTIVE_METRIC_TIERS = {"trial", "premium"}
+AI_MIN_HISTORY = 2
 
 
 def _decimal_text(value, decimal_places=None):
@@ -163,6 +165,71 @@ def calculate_duration_estimates(rows, target_quantity):
             }
         )
     return estimates
+
+
+def _metric_history_rows(cursor, metric_id, user_id, history_range):
+    """Load only the signed-in user's valid records for an estimate."""
+    query = """
+        SELECT value.value, te.start_timestamp, te.end_timestamp
+        FROM time_entry_metric_values AS value
+        INNER JOIN metric_definitions AS md
+            ON md.metric_id = value.metric_id
+        INNER JOIN time_entries AS te
+            ON te.time_entry_id = value.time_entry_id
+        WHERE value.metric_id = %s
+          AND md.user_id = %s
+          AND te.user_id = %s
+          AND value.value > 0
+          AND te.end_timestamp > te.start_timestamp
+        ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
+    """
+    if history_range == "latest10":
+        query += " LIMIT 10"
+    cursor.execute(query, (metric_id, user_id, user_id))
+    return cursor.fetchall()
+
+
+def build_estimate_result(history_rows, target_quantity, history_range):
+    """Create one shared result used by the estimator and task insight."""
+    estimates = calculate_duration_estimates(history_rows, target_quantity)
+    return {
+        "estimates": estimates,
+        "chart": build_productivity_chart(history_rows),
+        "sample_count": len(history_rows),
+        "range_label": (
+            "Latest 10 records" if history_range == "latest10" else "All available history"
+        ),
+        "target_quantity": _decimal_text(target_quantity),
+        "insufficient": not estimates,
+        "single_sample": len(estimates) == 1,
+    }
+
+
+def build_anonymised_insight_summary(result, history_rows, *, due_date=None):
+    """Return only the statistics that the external AI service may receive."""
+    rates = []
+    for quantity, started_at, ended_at in reversed(history_rows):
+        duration_hours = Decimal(str((ended_at - started_at).total_seconds())) / Decimal("3600")
+        if duration_hours > 0 and Decimal(str(quantity)) > 0:
+            rates.append(_decimal_text(Decimal(str(quantity)) / duration_hours, 2))
+
+    summary = {
+        "target_quantity": result["target_quantity"],
+        "history_scope": result["range_label"],
+        "sample_count": result["sample_count"],
+        "historical_rates_per_hour_oldest_to_newest": rates,
+        "official_estimates": [
+            {
+                "case": estimate["label"],
+                "hours": estimate["hours_text"],
+                "display": estimate["duration_text"],
+            }
+            for estimate in result["estimates"]
+        ],
+    }
+    if due_date is not None:
+        summary["task_due_date"] = due_date.isoformat()
+    return summary
 
 
 def build_productivity_chart(rows):
@@ -493,6 +560,8 @@ def estimate():
     }
     errors = []
     result = None
+    ai_insight = None
+    ai_message = None
 
     if request.method == "POST":
         form, target_quantity, errors = validate_estimator_form(request.form)
@@ -505,41 +574,26 @@ def estimate():
             if selected_metric is None:
                 abort(404)
 
-            history_query = """
-                SELECT value.value, te.start_timestamp, te.end_timestamp
-                FROM time_entry_metric_values AS value
-                INNER JOIN metric_definitions AS md
-                    ON md.metric_id = value.metric_id
-                INNER JOIN time_entries AS te
-                    ON te.time_entry_id = value.time_entry_id
-                WHERE value.metric_id = %s
-                  AND md.user_id = %s
-                  AND te.user_id = %s
-                  AND value.value > 0
-                  AND te.end_timestamp > te.start_timestamp
-                ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
-            """
-            if form["history_range"] == "latest10":
-                history_query += " LIMIT 10"
-
             with connection.cursor() as cursor:
-                cursor.execute(history_query, (metric_id, user_id, user_id))
-                history_rows = cursor.fetchall()
+                history_rows = _metric_history_rows(
+                    cursor, metric_id, user_id, form["history_range"]
+                )
 
-            estimates = calculate_duration_estimates(history_rows, target_quantity)
-            result = {
-                "estimates": estimates,
-                "chart": build_productivity_chart(history_rows),
-                "sample_count": len(history_rows),
-                "range_label": (
-                    "Latest 10 records"
-                    if form["history_range"] == "latest10"
-                    else "All available history"
-                ),
-                "target_quantity": _decimal_text(target_quantity),
-                "insufficient": not estimates,
-                "single_sample": len(estimates) == 1,
-            }
+            result = build_estimate_result(
+                history_rows, target_quantity, form["history_range"]
+            )
+            if request.form.get("action") == "ai_insight":
+                if len(history_rows) < AI_MIN_HISTORY:
+                    ai_message = (
+                        "Record at least two valid results before generating an AI insight. "
+                        "Your statistical estimate remains available."
+                    )
+                else:
+                    summary = build_anonymised_insight_summary(result, history_rows)
+                    try:
+                        ai_insight = generate_metric_insight("estimate", summary)
+                    except AIInsightUnavailable as error:
+                        ai_message = str(error)
 
     return render_template(
         "metrics/estimate.html",
@@ -548,7 +602,80 @@ def estimate():
         form=form,
         errors=errors,
         result=result,
+        ai_insight=ai_insight,
+        ai_message=ai_message,
     ), 400 if errors else 200
+
+
+@bp.route(
+    "/projects/<int:project_id>/tasks/<int:task_id>/insight",
+    methods=("GET", "POST"),
+)
+@login_required
+def task_insight(project_id, task_id):
+    """Explain a task estimate without sending task text or identity data."""
+    user_id = session["user_id"]
+    connection = get_db()
+    with connection.cursor() as cursor:
+        _require_metric_access(cursor, user_id)
+        project = accessible_project(cursor, project_id)
+        if project is None:
+            abort(403)
+        cursor.execute(
+            """
+            SELECT task.title, task.due_date,
+                   target.metric_id, target.target_value,
+                   target.estimate_user_id, target.history_mode,
+                   metric.name, metric.unit, metric.user_id
+            FROM todo_tasks AS task
+            INNER JOIN todo_task_metric_targets AS target
+                ON target.task_id = task.task_id
+            INNER JOIN metric_definitions AS metric
+                ON metric.metric_id = target.metric_id
+            WHERE task.task_id = %s
+              AND task.project_id = %s
+              AND task.deleted_at IS NULL
+            """,
+            (task_id, project_id),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            abort(404)
+        if row[4] != user_id or row[8] != user_id:
+            abort(403)
+
+        metric = {"metric_id": row[2], "name": row[6], "unit": row[7]}
+        history_range = "latest10" if row[5] == "latest_10" else "all"
+        history_rows = _metric_history_rows(cursor, row[2], user_id, history_range)
+
+    result = build_estimate_result(history_rows, Decimal(str(row[3])), history_range)
+    ai_insight = None
+    ai_message = None
+    if request.method == "POST":
+        if len(history_rows) < AI_MIN_HISTORY:
+            ai_message = (
+                "Record at least two valid results before generating planning advice. "
+                "Your statistical estimate remains available."
+            )
+        else:
+            summary = build_anonymised_insight_summary(
+                result, history_rows, due_date=row[1]
+            )
+            try:
+                ai_insight = generate_metric_insight("task", summary)
+            except AIInsightUnavailable as error:
+                ai_message = str(error)
+
+    return render_template(
+        "metrics/task_insight.html",
+        project=project,
+        task={"task_id": task_id, "title": row[0], "due_date": row[1]},
+        metric=metric,
+        result=result,
+        ai_insight=ai_insight,
+        ai_message=ai_message,
+        ai_min_history=AI_MIN_HISTORY,
+    )
 
 
 @bp.route("/new", methods=("GET", "POST"))

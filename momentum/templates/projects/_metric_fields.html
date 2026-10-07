@@ -1,17 +1,81 @@
+{% set current_target = task_metric_target(task.task_id) if task is defined else none %}
+{% set choices = metric_choices() %}
+{% set selected_action = form.get('metric_action', 'keep') %}
+{% set selected_metric_id = form.get('metric_id', current_target.metric_id if current_target else '') %}
+{% set selected_target = form.get('metric_target', current_target.target_value if current_target else '') %}
+{% set selected_history = form.get('history_mode', current_target.history_mode if current_target else 'latest_10') %}
+
 {% if metric_edit_allowed() %}
-<fieldset class="mb-4 border rounded p-3">
-<legend class="h6">Optional Metric target</legend>
-<p class="form-text">Use your own performance to estimate work. A target is planning only and never becomes an actual result automatically.</p>
-<label for="metric_action" class="form-label">Metric target action</label>
-<select class="form-select" id="metric_action" name="metric_action">
-<option value="keep" {% if form.get('metric_action','keep')=='keep' %}selected{% endif %}>Keep existing target / no target</option>
-<option value="set" {% if form.get('metric_action')=='set' %}selected{% endif %}>Set or replace with my Metric</option>
-<option value="clear" {% if form.get('metric_action')=='clear' %}selected{% endif %}>Remove target</option></select>
-<label for="metric_id" class="form-label mt-2">My active Metric</label>
-<select class="form-select" id="metric_id" name="metric_id"><option value="">Select a Metric</option>{% for m in metric_choices() %}<option value="{{m.metric_id}}" {% if form.get('metric_id')|string==m.metric_id|string %}selected{% endif %}>{{m.name}} ({{m.unit}})</option>{% endfor %}</select>
-<label for="metric_target" class="form-label mt-2">Target quantity</label><input class="form-control" id="metric_target" name="metric_target" type="number" min="0.0001" step="0.0001" value="{{form.get('metric_target','')}}">
-<label for="history_mode" class="form-label mt-2">History</label><select class="form-select" id="history_mode" name="history_mode"><option value="latest_10">Latest 10 valid records</option><option value="all" {% if form.get('history_mode')=='all' %}selected{% endif %}>All valid history</option></select>
-<a href="{{url_for('task_metrics.index')}}">Manage my Metrics and historical values</a>
-{% if task is defined %}{% set current_target=task_metric_target(task.task_id) %}{% if current_target %}<p class="mt-2">Current target: {{current_target.name}} — {{current_target.target_value}} {{current_target.unit}}. History: {{current_target.username}}.</p>{% endif %}{% endif %}
-</fieldset>
-{% else %}<p>Trial or Premium access is required to change Metric targets.</p>{% endif %}
+  <details class="task-metric-target-panel mb-4" data-metric-target-panel {% if current_target or selected_action != 'keep' %}open{% endif %}>
+    <summary class="task-metric-target-summary">
+      <span class="task-metric-target-summary-copy">
+        <strong>{{ 'Target management' if task is defined else 'Metric target' }} <small>Optional</small></strong>
+        <span>A Metric is a measurable unit such as pages, calls or tickets. Add a target to estimate duration from your own history.</span>
+      </span>
+      <span class="task-metric-target-toggle" aria-hidden="true"></span>
+    </summary>
+
+    <div class="task-metric-target-content">
+      <p class="task-metric-target-intro">
+        This is a planning target only. It will not be saved as an actual result when the task is completed.
+      </p>
+
+      {% if current_target %}
+        <div class="task-metric-current" aria-label="Current Metric target">
+          <div>
+            <span>Current target</span>
+            <strong>{{ current_target.name }} &middot; {{ current_target.target_value }} {{ current_target.unit }}</strong>
+          </div>
+          <small>Estimate based on {{ current_target.username }}'s personal history.</small>
+        </div>
+      {% endif %}
+
+      <div class="task-metric-choice">
+        <label class="form-label" for="metric_action">Target setting</label>
+        <select class="form-select" id="metric_action" name="metric_action" data-metric-target-action>
+          {% if current_target %}
+            <option value="keep" {% if selected_action == 'keep' %}selected{% endif %}>Keep current target</option>
+            <option value="set" {% if selected_action == 'set' %}selected{% endif %} {% if not choices %}disabled{% endif %}>Change target</option>
+            <option value="clear" {% if selected_action == 'clear' %}selected{% endif %}>Remove target</option>
+          {% else %}
+            <option value="keep" {% if selected_action == 'keep' %}selected{% endif %}>No Metric target</option>
+            <option value="set" {% if selected_action == 'set' %}selected{% endif %} {% if not choices %}disabled{% endif %}>Add a Metric target</option>
+          {% endif %}
+        </select>
+      </div>
+
+      <div class="task-metric-fields" data-metric-target-fields {% if selected_action != 'set' %}hidden{% endif %}>
+        <div>
+          <label class="form-label" for="metric_id">Metric</label>
+          <select class="form-select" id="metric_id" name="metric_id" data-metric-target-input>
+            <option value="">Select one of your active Metrics</option>
+            {% for metric in choices %}
+              <option value="{{ metric.metric_id }}" {% if selected_metric_id|string == metric.metric_id|string %}selected{% endif %}>{{ metric.name }} ({{ metric.unit }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="metric_target">Target quantity</label>
+          <input class="form-control" id="metric_target" name="metric_target" type="number" min="0.0001" step="0.0001" inputmode="decimal" value="{{ selected_target }}" placeholder="Enter a positive value" data-metric-target-input>
+        </div>
+        <div>
+          <label class="form-label" for="history_mode">History used for estimate</label>
+          <select class="form-select" id="history_mode" name="history_mode" data-metric-target-input>
+            <option value="latest_10" {% if selected_history == 'latest_10' %}selected{% endif %}>Latest 10 records</option>
+            <option value="all" {% if selected_history == 'all' %}selected{% endif %}>All available history</option>
+          </select>
+        </div>
+      </div>
+
+      {% if not choices %}
+        <p class="task-metric-empty mb-0">Create an active Metric before adding a target.</p>
+      {% endif %}
+      <a class="task-metric-manage-link" href="{{ url_for('metrics.index') }}">Manage my Metrics</a>
+    </div>
+  </details>
+{% else %}
+  <aside class="task-metric-locked mb-4">
+    <strong>Metric targets require Trial or Premium</strong>
+    <span>Your existing task details can still be viewed, but Metric targets cannot be changed on the Free plan.</span>
+  </aside>
+{% endif %}

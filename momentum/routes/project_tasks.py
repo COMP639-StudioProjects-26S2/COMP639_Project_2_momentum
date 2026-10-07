@@ -28,6 +28,10 @@ def _task_form(source):
         "title": " ".join(source.get("title", "").split()),
         "description": source.get("description", "").strip(),
         "due_date": source.get("due_date", "").strip(),
+        "metric_action": source.get("metric_action", "keep").strip(),
+        "metric_id": source.get("metric_id", "").strip(),
+        "metric_target": source.get("metric_target", "").strip(),
+        "history_mode": source.get("history_mode", "latest_10").strip(),
     }
 
 
@@ -308,20 +312,17 @@ def create_task(project_id):
         connection.commit()
     except (ValueError, psycopg2.Error) as error:
         connection.rollback()
-        flash(
-            (
-                str(error)
-                if isinstance(error, ValueError)
-                else "Task could not be saved. No partial task was created."
-            ),
-            "danger",
+        message = (
+            str(error)
+            if isinstance(error, ValueError)
+            else "Task could not be saved. No partial task was created."
         )
         return (
             render_template(
                 "projects/create_task.html",
                 project=project,
                 form=dict(request.form),
-                errors=[],
+                errors=[message],
             ),
             400,
         )
@@ -419,9 +420,16 @@ def edit_task(project_id, task_id):
         connection.commit()
     except ValueError as error:
         connection.rollback()
-        flash(str(error), "danger")
-        return redirect(
-            url_for("project_tasks.edit_task", project_id=project_id, task_id=task_id)
+        return (
+            render_template(
+                "projects/edit_task.html",
+                project=project,
+                task=task,
+                form=dict(request.form),
+                errors=[str(error)],
+                assignable_members=assignable_members,
+            ),
+            400,
         )
     except psycopg2.Error:
         connection.rollback()

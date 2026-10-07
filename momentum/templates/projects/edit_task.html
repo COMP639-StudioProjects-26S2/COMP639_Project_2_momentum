@@ -25,7 +25,6 @@
     {% endif %}
 
     <form method="post" novalidate>
-      {% include "projects/_metric_fields.html" %}
       <div class="mb-3">
         <label class="form-label" for="title">Task title</label>
         <input class="form-control" id="title" name="title" maxlength="150" required value="{{ form.get('title', '') }}">
@@ -54,10 +53,15 @@
           </div>
         </div>
       </div>
+      {% include "projects/_metric_fields.html" %}
       <div class="d-flex flex-column flex-sm-row gap-2">
         <a class="btn btn-outline-secondary" href="{{ url_for('task_work_sessions.task_work', project_id=project.project_id) }}">Cancel</a>
         <button class="btn btn-primary" type="submit">Save task</button>
       </div>
     </form>
   </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/task-metric-target.js') }}"></script>
 {% endblock %}

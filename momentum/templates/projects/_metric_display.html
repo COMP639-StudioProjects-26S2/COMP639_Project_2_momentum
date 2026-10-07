@@ -1,1 +1,37 @@
-{% set target=task_metric_target(task.task_id) %}{% if target %}<section class="border rounded p-3 my-3"><strong>{{target.name}}: {{target.target_value}} {{target.unit}}</strong><p>Estimated from {{target.username}}'s personal history.</p>{% set e=target.estimate %}<p>{{e.message}}</p>{% if e.count %}<p>Best {{'%.2f'|format(e.best)}} h · Average {{'%.2f'|format(e.average)}} h · Worst {{'%.2f'|format(e.worst)}} h</p><small>{{e.count}} sample(s) · {{e.history_mode}}</small>{% endif %}</section>{% endif %}
+{% set target = task_metric_target(task.task_id) %}
+{% if target %}
+  <section class="task-metric-summary" aria-label="Metric target for {{ task.title }}">
+    <div class="task-metric-summary-heading">
+      <div>
+        <span>Metric target</span>
+        <strong>{{ target.name }}</strong>
+      </div>
+      <div class="task-metric-target-value">
+        <strong>{{ target.target_value }}</strong>
+        <span>{{ target.unit }}</span>
+      </div>
+    </div>
+
+    {% set estimate = target.estimate %}
+    {% if estimate.count %}
+      <div class="task-metric-estimates{% if estimate.count == 1 %} task-metric-estimates-single{% endif %}">
+        {% if estimate.count == 1 %}
+          <div><span>Estimated duration</span><strong>{{ '%.2f'|format(estimate.average) }} hours</strong></div>
+        {% else %}
+          <div><span>Best</span><strong>{{ '%.2f'|format(estimate.best) }}h</strong></div>
+          <div><span>Average</span><strong>{{ '%.2f'|format(estimate.average) }}h</strong></div>
+          <div><span>Worst</span><strong>{{ '%.2f'|format(estimate.worst) }}h</strong></div>
+        {% endif %}
+      </div>
+      <p class="task-metric-source mb-0">
+        Based on {{ target.username }}'s personal history &middot; {{ estimate.count }} {{ 'record' if estimate.count == 1 else 'records' }} &middot; {{ 'Latest 10' if estimate.history_mode == 'latest_10' else 'All history' }}
+      </p>
+    {% else %}
+      <div class="task-metric-insufficient" role="status">
+        <strong>Estimate unavailable</strong>
+        <span>{{ estimate.message }}</span>
+      </div>
+      <p class="task-metric-source mb-0">Target set by {{ target.username }} using their personal Metric.</p>
+    {% endif %}
+  </section>
+{% endif %}

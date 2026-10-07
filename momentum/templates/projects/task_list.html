@@ -39,7 +39,11 @@
           <tbody>
             {% for task in tasks %}
               <tr>
-                <td><strong>{{ task.title }}</strong>{% if task.description %}<div class="text-muted small mt-1">{{ task.description }}{% include "projects/_metric_display.html" %}</div>{% endif %}</td>
+                <td>
+                  <strong>{{ task.title }}</strong>
+                  {% if task.description %}<div class="text-muted small mt-1">{{ task.description }}</div>{% endif %}
+                  {% include "projects/_metric_display.html" %}
+                </td>
                 <td><span class="badge text-bg-{% if task.status == 'completed' %}success{% else %}secondary{% endif %}">{{ task.status|replace('_', ' ')|title }}</span>{% if task.is_overdue %}<span class="badge text-bg-danger ms-1">Overdue</span>{% endif %}</td>
                 <td>{{ task.due_date.strftime('%d %b %Y') if task.due_date else '—' }}</td>
                 <td>{{ task.creator or '—' }}</td>

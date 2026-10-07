@@ -1,1 +1,22 @@
-<fieldset class="mb-2"><legend class="h6">Actual output for this session (optional)</legend><p class="form-text">Record only this timed session's output, not the whole task's total. Use your own Metric even when another member set the target.</p><label class="form-label" for="actual-metric-{{task.task_id}}">My Metric</label><select id="actual-metric-{{task.task_id}}" class="form-select" name="actual_metric_id"><option value="">No actual Metric</option>{% for m in metric_choices() %}<option value="{{m.metric_id}}">{{m.name}} ({{m.unit}})</option>{% endfor %}</select><label class="form-label" for="actual-value-{{task.task_id}}">Actual quantity</label><input id="actual-value-{{task.task_id}}" class="form-control" name="actual_metric_value" type="number" min="0.0001" step="0.0001"></fieldset>
+{% set actual_metric_choices = metric_choices() %}
+{% if actual_metric_choices %}
+  <details class="task-actual-metric">
+    <summary>Add actual Metric result <span>Optional</span></summary>
+    <div class="task-actual-metric-fields">
+      <p>Record what you completed during this session. It will be attached to the generated Time Entry and will not overwrite the planned target.</p>
+      <div>
+        <label class="form-label" for="actual-metric-{{ task.task_id }}">Metric</label>
+        <select id="actual-metric-{{ task.task_id }}" class="form-select" name="actual_metric_id">
+          <option value="">Select one of your active Metrics</option>
+          {% for metric in actual_metric_choices %}
+            <option value="{{ metric.metric_id }}">{{ metric.name }} ({{ metric.unit }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="actual-value-{{ task.task_id }}">Actual quantity</label>
+        <input id="actual-value-{{ task.task_id }}" class="form-control" name="actual_metric_value" type="number" min="0.0001" step="0.0001" inputmode="decimal" placeholder="Enter a positive value">
+      </div>
+    </div>
+  </details>
+{% endif %}

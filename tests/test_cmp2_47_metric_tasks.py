@@ -3,6 +3,7 @@
 import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
+from flask import render_template
 from momentum import create_app
 from momentum.metrics import (
     positive_value,
@@ -169,6 +170,43 @@ class MetricPersistence(unittest.TestCase):
             )
         )
 
+    def test_completion_attaches_actual_value_to_generated_entry_atomically(self):
+        fixture = task_fixture.TaskWorkSessionTests()
+        fixture.setUp()
+        project = fixture.log_in()
+        connection, cursor = fixture.connection()
+        with patch(
+            "momentum.routes.task_work_sessions.get_db", return_value=connection
+        ), patch(
+            "momentum.routes.task_work_sessions._project_for_task", return_value=project
+        ), patch(
+            "momentum.routes.task_work_sessions._task_for_update",
+            return_value=fixture.task(status="in_progress"),
+        ), patch(
+            "momentum.routes.task_work_sessions._close_current_session",
+            return_value=({"time_entry_id": 901, "ended_at": ENDED_AT}, None),
+        ), patch(
+            "momentum.routes.task_work_sessions.save_actual"
+        ) as save_actual, patch(
+            "momentum.routes.task_work_sessions.award_achievements", return_value=[]
+        ):
+            response = fixture.client.post(
+                f"/projects/{fixture.project_id}/tasks/{fixture.task_id}/complete",
+                data={"actual_metric_id": "3", "actual_metric_value": "12"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        save_actual.assert_called_once()
+        self.assertEqual(save_actual.call_args.args[1], 901)
+        self.assertEqual(save_actual.call_args.args[2]["actual_metric_value"], "12")
+        self.assertTrue(
+            any(
+                "status = 'completed'" in call.args[0]
+                for call in cursor.execute.call_args_list
+            )
+        )
+        connection.commit.assert_called_once()
+
     def test_target_creation_failure_rolls_back_task(self):
         connection = MagicMock()
         c = connection.cursor.return_value.__enter__.return_value
@@ -208,6 +246,62 @@ class MetricPersistence(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         connection.rollback.assert_called_once()
         connection.commit.assert_not_called()
+
+
+class MetricTaskIntegrationUI(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app({"TESTING": True, "SECRET_KEY": "test"})
+
+    def test_story_47_does_not_replace_the_existing_my_metrics_page(self):
+        endpoints = {
+            rule.endpoint
+            for rule in self.app.url_map.iter_rules()
+            if str(rule) in {"/metrics", "/metrics/"}
+        }
+        self.assertEqual(endpoints, {"metrics.index"})
+
+    def test_create_task_offers_only_no_target_or_add_target(self):
+        with self.app.test_request_context("/"):
+            html = render_template(
+                "projects/_metric_fields.html",
+                form={},
+                metric_edit_allowed=lambda: True,
+                metric_choices=lambda: [
+                    {"metric_id": 3, "name": "Pages written", "unit": "pages"}
+                ],
+                task_metric_target=lambda _task_id: None,
+            )
+        self.assertIn("No Metric target", html)
+        self.assertIn("Add a Metric target", html)
+        self.assertIn("A Metric is a measurable unit", html)
+        self.assertNotIn("data-metric-target-panel open", html)
+        self.assertNotIn("Remove target", html)
+
+    def test_edit_task_with_target_offers_keep_change_and_remove(self):
+        target = {
+            "metric_id": 3,
+            "target_value": Decimal("20"),
+            "history_mode": "latest_10",
+            "name": "Pages written",
+            "unit": "pages",
+            "username": "andy",
+        }
+        with self.app.test_request_context("/"):
+            html = render_template(
+                "projects/_metric_fields.html",
+                form={},
+                task={"task_id": 7},
+                metric_edit_allowed=lambda: True,
+                metric_choices=lambda: [
+                    {"metric_id": 3, "name": "Pages written", "unit": "pages"}
+                ],
+                task_metric_target=lambda _task_id: target,
+            )
+        self.assertIn("Keep current target", html)
+        self.assertIn("Change target", html)
+        self.assertIn("Remove target", html)
+        self.assertIn("data-metric-target-panel open", html)
+        self.assertIn("Estimate based on andy's personal history", html)
 
 
 if __name__ == "__main__":

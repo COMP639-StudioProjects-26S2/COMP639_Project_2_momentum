@@ -136,7 +136,14 @@ class AchievementCatalogueTests(unittest.TestCase):
                 "icon_path": "/static/images/achievements/folder-check.svg",
             }
 
-        response = self.client.get("/subscription/plans")
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        with patch(
+            "momentum.routes.subscription_plans.get_db",
+            return_value=connection,
+        ):
+            response = self.client.get("/subscription/plans")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"account-achievement-badge", response.data)

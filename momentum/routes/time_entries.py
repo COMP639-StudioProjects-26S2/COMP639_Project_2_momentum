@@ -10,7 +10,7 @@ from flask import Blueprint, abort, flash, has_request_context, jsonify, redirec
 from psycopg2.errors import ExclusionViolation
 
 from ..db import get_db
-from ..achievements import award_achievements
+from ..achievements import award_achievements, queue_achievement_notifications
 from ..metric_values import (
     ENTRY_METRIC_VALUES_SQL,
     insert_metric_values,
@@ -828,12 +828,7 @@ def create_from_timeline():
 
             if not errors:
                 flash("Time entry recorded successfully.", "success")
-                for achievement in newly_unlocked:
-                    flash(
-                        f"Achievement unlocked: {achievement['name']} "
-                        f"(+{achievement['points']} points).",
-                        "success",
-                    )
+                queue_achievement_notifications(newly_unlocked)
                 return redirect(return_url)
 
     return render_template(
@@ -975,12 +970,7 @@ def create(project_id):
         )
 
     flash("Time entry recorded successfully.", "success")
-    for achievement in newly_unlocked:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(newly_unlocked)
     return redirect(url_for("projects.view_project", project_id=project[0]))
 
 
@@ -1048,12 +1038,7 @@ def finish(entry_id):
         return redirect(url_for("time_entries.overall_timeline"))
 
     flash("Time entry updated.", "success")
-    for achievement in newly_unlocked:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(newly_unlocked)
     return redirect(safe_internal_url(request.form.get("next"), url_for("time_entries.overall_timeline")))
 
 
@@ -1103,6 +1088,7 @@ def reschedule(entry_id):
     except ExclusionViolation:
         connection.rollback()
         return jsonify(error="This change would overlap another time entry."), 409
+    queue_achievement_notifications(newly_unlocked)
     return jsonify(ok=True, achievements=newly_unlocked)
 
 
@@ -1266,10 +1252,5 @@ def edit(entry_id):
         ), 400
 
     flash("Time entry updated successfully.", "success")
-    for achievement in newly_unlocked:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(newly_unlocked)
     return redirect(return_url)

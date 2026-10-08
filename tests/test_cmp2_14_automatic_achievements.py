@@ -18,9 +18,13 @@ class AutomaticAchievementTests(unittest.TestCase):
     def test_evaluator_updates_active_progress_and_returns_new_awards(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value
-        cursor.fetchall.return_value = [
-            (3, "First Project", 10, "/static/images/achievements/folder-check.svg")
-        ]
+        cursor.fetchall.return_value = [(
+            3,
+            "First Project",
+            "Create your first project.",
+            10,
+            "/static/images/achievements/folder-check.svg",
+        )]
 
         result = award_achievements(
             connection, 7, "owned_projects", project_id=22
@@ -39,6 +43,7 @@ class AutomaticAchievementTests(unittest.TestCase):
             [{
                 "achievement_id": 3,
                 "name": "First Project",
+                "reason": "Create your first project.",
                 "points": 10,
                 "icon_path": "/static/images/achievements/folder-check.svg",
             }],

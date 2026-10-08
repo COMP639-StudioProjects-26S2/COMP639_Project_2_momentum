@@ -21,6 +21,16 @@ def create_app(test_config=None):
             app.instance_path, "project_cover_images"
         ),
         PROJECT_COVER_IMAGE_MAX_BYTES=5 * 1024 * 1024,
+        OPENROUTER_API_KEY=os.environ.get("OPENROUTER_API_KEY", ""),
+        OPENROUTER_API_URL=os.environ.get(
+            "OPENROUTER_API_URL",
+            "https://openrouter.ai/api/v1/chat/completions",
+        ),
+        OPENROUTER_MODEL=os.environ.get(
+            "OPENROUTER_MODEL", "google/gemini-3.1-flash-lite"
+        ),
+        OPENROUTER_TIMEOUT=float(os.environ.get("OPENROUTER_TIMEOUT", "20")),
+        APP_PUBLIC_URL=os.environ.get("APP_PUBLIC_URL", ""),
     )
 
     if test_config is not None:
@@ -39,8 +49,13 @@ def create_app(test_config=None):
     from .routes.subscription_trial import bp as subscription_trial_bp
     from .routes.subscription_management import bp as subscription_management_bp
     from .routes.achievement_definitions import bp as achievement_definitions_bp
+
+    from .routes.task_metrics import bp as task_metrics_bp
+
+    app.register_blueprint(task_metrics_bp)
     from .routes.tracking_goals import bp as tracking_goals_bp
     from .routes.achievement_catalogue import bp as achievement_catalogue_bp
+    from .routes.metrics import bp as metrics_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(profile_bp)
@@ -57,6 +72,7 @@ def create_app(test_config=None):
     app.register_blueprint(achievement_definitions_bp)
     app.register_blueprint(tracking_goals_bp)
     app.register_blueprint(achievement_catalogue_bp)
+    app.register_blueprint(metrics_bp)
     app.register_blueprint(timesheet_export_bp)
     app.register_blueprint(subscription_plans_bp)
 

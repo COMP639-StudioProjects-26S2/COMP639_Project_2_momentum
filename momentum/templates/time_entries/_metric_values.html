@@ -1,0 +1,12 @@
+{% if metric_values %}
+  <div class="metric-value-list">
+    {% for metric in metric_values %}
+      <span class="metric-value-chip" title="{{ metric.name }}">
+        <strong>{{ metric.value }}</strong> {{ metric.unit }}
+        <span>{{ metric.name }}</span>
+      </span>
+    {% endfor %}
+  </div>
+{% else %}
+  <span class="text-muted">—</span>
+{% endif %}

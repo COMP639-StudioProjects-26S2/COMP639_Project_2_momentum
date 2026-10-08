@@ -123,6 +123,7 @@
               <th scope="col">Duration</th>
               <th scope="col">Activity</th>
               <th scope="col">Description</th>
+              <th scope="col">Metrics</th>
               <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
           </thead>
@@ -140,6 +141,7 @@
                 <td>{{ entry.duration_hours }} hours</td>
                 <td>{{ entry.activity }}</td>
                 <td>{{ entry.description or '—' }}</td>
+                <td>{% set metric_values = entry.metric_values %}{% include "time_entries/_metric_values.html" %}</td>
                 <td class="text-end">
                   <div class="d-flex justify-content-end gap-2">
                     {% if entry.can_quick_update %}

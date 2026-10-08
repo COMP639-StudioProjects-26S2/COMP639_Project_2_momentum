@@ -22,8 +22,8 @@ class AutomaticAchievementTests(unittest.TestCase):
             3,
             "First Project",
             "Create your first project.",
-            "/static/images/achievements/folder-check.svg",
             10,
+            "/static/images/achievements/folder-check.svg",
         )]
 
         result = award_achievements(
@@ -44,8 +44,8 @@ class AutomaticAchievementTests(unittest.TestCase):
                 "achievement_id": 3,
                 "name": "First Project",
                 "reason": "Create your first project.",
-                "icon_path": "/static/images/achievements/folder-check.svg",
                 "points": 10,
+                "icon_path": "/static/images/achievements/folder-check.svg",
             }],
         )
         cursor.close.assert_called_once()

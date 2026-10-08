@@ -145,6 +145,7 @@
                     {% else %}
                       <span class="user-avatar" aria-hidden="true">{{ session.get('username', 'U')[0] | upper }}</span>
                     {% endif %}
+                    {% set recent_achievement = session.get('recent_achievement') %}
                     {% if recent_achievement %}
                       <span class="account-achievement-badge" title="Latest achievement: {{ recent_achievement.name }}">
                         <img src="{{ recent_achievement.icon_path }}" alt="">
@@ -160,6 +161,7 @@
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('metrics.') %} active{% endif %}" href="{{ url_for('metrics.index') }}">My metrics</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint in ('tracking_goals.settings', 'tracking_goals.progress', 'achievement_catalogue.catalogue') %} active{% endif %}" href="{{ url_for('tracking_goals.progress') }}">Achievement</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_management.') %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_payments.') %} active{% endif %}" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a></li>

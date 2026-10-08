@@ -145,6 +145,7 @@
                     {% else %}
                       <span class="user-avatar" aria-hidden="true">{{ session.get('username', 'U')[0] | upper }}</span>
                     {% endif %}
+                    {% set recent_achievement = session.get('recent_achievement') %}
                     {% if recent_achievement %}
                       <span class="account-achievement-badge" title="Latest achievement: {{ recent_achievement.name }}">
                         <img src="{{ recent_achievement.icon_path }}" alt="">

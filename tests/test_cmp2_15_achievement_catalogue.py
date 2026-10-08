@@ -38,10 +38,10 @@ class AchievementCatalogueTests(unittest.TestCase):
             session["username"] = "achiever"
 
     @staticmethod
-    def connection(subscription_row, achievements):
+    def connection(subscription_row, achievements, streaks=(0, 0)):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = subscription_row
+        cursor.fetchone.side_effect = [subscription_row, streaks]
         cursor.fetchall.return_value = achievements
         return connection, cursor
 
@@ -65,6 +65,7 @@ class AchievementCatalogueTests(unittest.TestCase):
             b"First Project", b"Detailed Tracker", b"Ten Hours Tracked",
             b"Earned", b"In progress", b"Locked", b"20 Sep 2026",
             b"4 / 10", b"40%", b"10 points",
+            b"Current streak", b"Longest streak",
         ):
             self.assertIn(text, response.data)
         query, parameters = cursor.execute.call_args.args
@@ -123,6 +124,21 @@ class AchievementCatalogueTests(unittest.TestCase):
         ):
             response = self.client.get("/achievements/")
 
+        self.assertIn(b"account-achievement-badge", response.data)
+        self.assertIn(b"Latest achievement: First Project", response.data)
+        self.assertIn(b"folder-check.svg", response.data)
+
+    def test_latest_earned_badge_remains_visible_on_other_pages(self):
+        self.sign_in()
+        with self.client.session_transaction() as session:
+            session["recent_achievement"] = {
+                "name": "First Project",
+                "icon_path": "/static/images/achievements/folder-check.svg",
+            }
+
+        response = self.client.get("/subscription/plans")
+
+        self.assertEqual(response.status_code, 200)
         self.assertIn(b"account-achievement-badge", response.data)
         self.assertIn(b"Latest achievement: First Project", response.data)
         self.assertIn(b"folder-check.svg", response.data)

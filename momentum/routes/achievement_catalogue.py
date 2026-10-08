@@ -6,6 +6,7 @@ from flask import Blueprint, redirect, render_template, request, session, url_fo
 
 from ..achievements import ACHIEVEMENT_METRICS
 from ..db import get_db
+from ..streaks import fetch_streak_summary
 
 
 bp = Blueprint("achievement_catalogue", __name__, url_prefix="/achievements")
@@ -71,6 +72,12 @@ def catalogue():
         had_access = bool(subscription_row and subscription_row[1])
         has_active_access = tier in {"trial", "premium"}
 
+        streaks = (
+            fetch_streak_summary(cursor, user_id)
+            if has_active_access
+            else {"current": 0, "longest": 0}
+        )
+
         cursor.execute(
             """
             SELECT ad.achievement_id, ad.code, ad.name, ad.description,
@@ -99,6 +106,12 @@ def catalogue():
     active_earned = sum(1 for item in earned if item["is_active"])
     completion_percentage = int((active_earned / active_total) * 100) if active_total else 0
 
+    if earned:
+        session["recent_achievement"] = {
+            "name": earned[0]["name"],
+            "icon_path": earned[0]["icon_path"],
+        }
+
     return render_template(
         "achievements/catalogue.html",
         achievements=achievements,
@@ -109,5 +122,5 @@ def catalogue():
         has_active_access=has_active_access,
         had_access=had_access,
         subscription_tier=tier,
-        recent_achievement=earned[0] if earned else None,
+        streaks=streaks,
     )

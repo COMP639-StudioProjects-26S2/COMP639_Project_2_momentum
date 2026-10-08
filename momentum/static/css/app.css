@@ -728,6 +728,18 @@ body {
 .achievement-hero-stats strong { display: block; color: var(--momentum-navy); font-size: 1.65rem; font-weight: 850; line-height: 1; }
 .achievement-hero-stats span { display: block; margin-top: 0.35rem; color: var(--momentum-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
 
+.streak-summary { display: flex; align-items: center; justify-content: space-between; gap: 2rem; margin: 1.25rem 0; padding: 1.35rem 1.5rem; border: 1px solid #f5d79a; border-radius: 1rem; background: linear-gradient(135deg, #fffaf0, #fff); box-shadow: 0 0.5rem 1.4rem rgba(89, 55, 12, 0.08); }
+.streak-summary-copy { display: flex; align-items: center; gap: 1rem; }
+.streak-summary-copy h2 { margin: 0; color: var(--momentum-navy); font-size: 1.25rem; }
+.streak-summary-copy p:last-child { margin: 0.25rem 0 0; color: var(--momentum-muted); }
+.streak-summary-icon { display: grid; flex: 0 0 3.25rem; width: 3.25rem; height: 3.25rem; place-items: center; border-radius: 50%; background: #fff0cf; font-size: 1.65rem; }
+.streak-summary-stats { display: flex; flex: 0 0 auto; margin: 0; }
+.streak-summary-stats div { min-width: 9.5rem; padding: 0.25rem 1.2rem; text-align: center; }
+.streak-summary-stats div + div { border-left: 1px solid #efd9ac; }
+.streak-summary-stats dt { color: var(--momentum-muted); font-size: 0.72rem; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; }
+.streak-summary-stats dd { margin: 0.25rem 0 0; color: var(--momentum-navy); font-size: 1.75rem; font-weight: 850; line-height: 1; }
+.streak-summary-stats dd span { font-size: 0.75rem; font-weight: 700; }
+
 .achievement-access-note {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -1350,6 +1362,8 @@ body {
 }
 
 @media (max-width: 767.98px) {
+  .streak-summary { align-items: stretch; flex-direction: column; }
+  .streak-summary-stats div { flex: 1; min-width: 0; }
   .view-tabs {
     margin-right: -0.75rem;
     margin-left: -0.75rem;

@@ -61,6 +61,23 @@
           </select>
         </div>
 
+        <div class="form-check mb-4">
+          <input
+            class="form-check-input"
+            id="share_subprojects"
+            name="share_subprojects"
+            type="checkbox"
+            value="1"
+            {% if form.share_subprojects %}checked{% endif %}
+          >
+          <label class="form-check-label" for="share_subprojects">
+            Apply this role to all existing and future sub-projects
+          </label>
+          <div class="form-text">
+            Parent projects are never shared. Separate direct access to a sub-project is preserved if inherited access is later removed.
+          </div>
+        </div>
+
         <button class="btn btn-primary" type="submit">Add member</button>
       </form>
     {% else %}

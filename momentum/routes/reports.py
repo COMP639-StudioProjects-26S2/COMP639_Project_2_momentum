@@ -42,11 +42,13 @@ CUSTOM_EXPORT_FIELDS = {
     "activity": {"label": "Activity", "index": 4},
     "description": {"label": "Description", "index": 5},
     "duration": {"label": "Duration", "index": 6},
+    "labels": {"label": "Labels", "index": 7},
 }
 CUSTOM_SUMMARY_GROUPS = {
     "project": {"label": "Project", "index": 0},
     "activity": {"label": "Activity", "index": 4},
     "user": {"label": "User", "index": 1},
+    "labels": {"label": "Labels", "index": 7},
 }
 CUSTOM_SUMMARISATIONS = ("detailed", "daily")
 CUSTOM_EXPORT_FORMATS = ("csv", "json")
@@ -85,6 +87,11 @@ def custom_reporting():
 
     user_id = session["user_id"]
     projects = get_custom_exportable_projects(user_id)
+    available_labels = (
+        projects[0][3]
+        if projects and len(projects[0]) > 3 and isinstance(projects[0][3], list)
+        else []
+    )
     form_values = {
         "start_date": request.form.get("start_date", ""),
         "end_date": request.form.get("end_date", ""),
@@ -93,6 +100,7 @@ def custom_reporting():
         "summarisation": request.form.get("summarisation", "detailed"),
         "group_by": request.form.getlist("group_by"),
         "export_format": request.form.get("export_format", "csv"),
+        "label_ids": request.form.getlist("label_ids"),
     }
 
     if request.method == "GET":
@@ -107,6 +115,7 @@ def custom_reporting():
                 "reports/custom_reporting.html",
                 subscription_tier=tier,
                 projects=projects,
+                available_labels=available_labels,
                 form_values=form_values,
                 errors=errors,
                 preview_entries=None,
@@ -114,7 +123,7 @@ def custom_reporting():
             ), 400
 
         entries = get_custom_export_data(
-            user_id, selected_projects, start_date, end_date
+            user_id, selected_projects, start_date, end_date, form_values["label_ids"]
         )
         if form_values["summarisation"] == "daily":
             output_fields, output_rows = summarise_custom_export_data(
@@ -129,6 +138,7 @@ def custom_reporting():
                 "reports/custom_reporting.html",
                 subscription_tier=tier,
                 projects=projects,
+                available_labels=available_labels,
                 form_values=form_values,
                 errors=[],
                 preview_entries=output_rows,
@@ -154,6 +164,7 @@ def custom_reporting():
         "reports/custom_reporting.html",
         subscription_tier=tier,
         projects=projects,
+        available_labels=available_labels,
         form_values=form_values,
         errors=[],
         preview_entries=None,
@@ -167,13 +178,24 @@ def get_custom_exportable_projects(user_id):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name, p.archived_at IS NOT NULL AS is_archived
+            SELECT p.project_id, p.name, p.archived_at IS NOT NULL AS is_archived,
+                   COALESCE(
+                       (
+                           SELECT jsonb_agg(
+                               jsonb_build_object('label_id', l.label_id, 'name', l.name)
+                               ORDER BY LOWER(l.name), l.label_id
+                           )
+                           FROM labels AS l
+                           WHERE l.user_id = %s
+                       ),
+                       '[]'::jsonb
+                   ) AS labels
             FROM projects AS p
             INNER JOIN project_members AS pm ON pm.project_id = p.project_id
             WHERE pm.user_id = %s AND pm.role IN ('owner', 'collaborator')
             ORDER BY p.archived_at IS NOT NULL, LOWER(p.name), p.project_id
             """,
-            (user_id,),
+            (user_id, user_id),
         )
         return cursor.fetchall()
 
@@ -190,11 +212,30 @@ def valid_custom_export_projects(user_id, project_ids):
             FROM project_members AS pm
             WHERE pm.user_id = %s
               AND pm.role IN ('owner', 'collaborator')
-              AND pm.project_id = ANY(%s)
+              AND pm.project_id = ANY(%s::bigint[])
             """,
             (user_id, project_ids),
         )
         return cursor.fetchone()[0] == len(set(project_ids))
+
+
+def valid_custom_export_labels(user_id, label_ids):
+    """Ensure label filters name only labels owned by the signed-in user."""
+    if not label_ids:
+        return True
+    try:
+        selected = [int(value) for value in label_ids]
+    except (TypeError, ValueError):
+        return False
+    if len(selected) != len(set(selected)):
+        return False
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT COUNT(*) FROM labels WHERE user_id = %s AND label_id = ANY(%s::bigint[])",
+            (user_id, selected),
+        )
+        return cursor.fetchone()[0] == len(selected)
 
 
 def validate_custom_export_form(user_id, form_values):
@@ -210,6 +251,9 @@ def validate_custom_export_form(user_id, form_values):
         errors.append("Select at least one project for the custom export.")
     elif project_ids and not valid_custom_export_projects(user_id, project_ids):
         errors.append("You cannot export data from one or more selected projects.")
+
+    if not valid_custom_export_labels(user_id, form_values.get("label_ids", [])):
+        errors.append("Choose labels from your personal label list.")
 
     start_date = end_date = None
     try:
@@ -242,7 +286,7 @@ def validate_custom_export_form(user_id, form_values):
     return errors, project_ids, start_date, end_date
 
 
-def get_custom_export_data(user_id, project_ids, start_date, end_date):
+def get_custom_export_data(user_id, project_ids, start_date, end_date, label_ids=None):
     """Fetch only the signed-in user's selected project data, inclusively."""
     connection = get_db()
     with connection.cursor() as cursor:
@@ -256,17 +300,35 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date):
                 te.activity,
                 te.description,
                 ROUND((EXTRACT(EPOCH FROM (te.end_timestamp - te.start_timestamp))
-                    / 3600.0)::numeric, 2)::text
+                    / 3600.0)::numeric, 2)::text,
+                COALESCE(
+                    (
+                        SELECT string_agg(l.name, ', ' ORDER BY LOWER(l.name), l.label_id)
+                        FROM time_entry_labels AS tel
+                        INNER JOIN labels AS l ON l.label_id = tel.label_id
+                        WHERE tel.time_entry_id = te.time_entry_id
+                    ),
+                    ''
+                ) AS labels
             FROM time_entries AS te
             INNER JOIN projects AS p ON p.project_id = te.project_id
             INNER JOIN users AS u ON u.user_id = te.user_id
             WHERE te.user_id = %s
-              AND te.project_id = ANY(%s)
+              AND te.project_id = ANY(%s::bigint[])
               AND te.start_timestamp >= %s
               AND te.start_timestamp < (%s::date + INTERVAL '1 day')
+              AND (
+                    COALESCE(array_length(%s::bigint[], 1), 0) = 0
+                    OR EXISTS (
+                        SELECT 1
+                        FROM time_entry_labels AS selected_labels
+                        WHERE selected_labels.time_entry_id = te.time_entry_id
+                          AND selected_labels.label_id = ANY(%s::bigint[])
+                    )
+              )
             ORDER BY te.start_timestamp, te.time_entry_id
             """,
-            (user_id, project_ids, start_date, end_date),
+            (user_id, project_ids, start_date, end_date, label_ids or [], label_ids or []),
         )
         return cursor.fetchall()
 

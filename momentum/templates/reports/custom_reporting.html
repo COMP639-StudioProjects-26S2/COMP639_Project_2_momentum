@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "reports/_project_path.html" import project_path %}
 
 {% block title %}Custom Reporting | Momentum{% endblock %}
 
@@ -51,13 +52,19 @@
                 {% for project in projects %}
                 <div class="form-check mb-2">
                     <input class="form-check-input custom-project-checkbox" type="checkbox" name="project_ids" value="{{ project[0] }}" id="custom_project_{{ project[0] }}"{% if project[0]|string in form_values.project_ids %} checked{% endif %}>
-                    <label class="form-check-label" for="custom_project_{{ project[0] }}">{{ project[1] }}{% if project[2] %} <span class="badge text-bg-secondary">Archived</span>{% endif %}</label>
+                    <label class="form-check-label" for="custom_project_{{ project[0] }}">{{ project_path(project[1], true) }}{% if project[2] %} <span class="badge text-bg-secondary ms-1">Archived</span>{% endif %}</label>
                 </div>
                 {% else %}
                 <p class="text-muted mb-0">You do not have any projects available for custom export.</p>
                 {% endfor %}
             </div></div>
         </fieldset>
+
+        <div class="form-check mb-4">
+            <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="customIncludeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
+            <label class="form-check-label" for="customIncludeSubprojects">Include accessible sub-projects of selected projects</label>
+            <div class="form-text">Hierarchy paths are used in previews and downloaded CSV or JSON files.</div>
+        </div>
 
         <fieldset class="mb-4">
             <legend class="form-label fw-bold">How to summarise the data</legend>
@@ -139,10 +146,23 @@
 {% if preview_entries is not none %}
 <section class="app-panel app-panel-wide time-content-panel" aria-labelledby="preview-heading">
     <h2 class="h4 mb-3" id="preview-heading">Report preview</h2>
+    <p class="text-muted small mb-3">Project levels run from the top-level project to the selected project.</p>
     {% if preview_entries %}
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr>{% for label in output_labels %}<th{% if selected_fields[loop.index0] == "duration" %} class="text-end"{% endif %}>{{ label }}</th>{% endfor %}</tr></thead>
-        <tbody>{% for entry in preview_entries %}<tr>{% for value in entry %}<td{% if selected_fields[loop.index0] in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif selected_fields[loop.index0] == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        <thead class="table-light"><tr>{% for label in output_labels %}{% set field = selected_fields[loop.index0] %}{% if field == "project" %}<th>Project</th><th>Level 2</th><th>Level 3</th><th>Level 4</th>{% else %}<th{% if field == "duration" %} class="text-end"{% endif %}>{{ label }}</th>{% endif %}{% endfor %}</tr></thead>
+        <tbody>
+          {% for entry in preview_entries %}<tr>
+            {% for value in entry %}
+              {% set field = selected_fields[loop.index0] %}
+              {% if field == "project" %}
+                {% set levels = value.split(' / ') if value else [] %}
+                {% for level in range(4) %}<td>{% if level < levels|length %}<span class="{% if level == 0 %}report-project-path-current{% else %}report-project-path-level{% endif %}">{{ levels[level] }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endfor %}
+              {% else %}
+                <td{% if field in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif field == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>
+              {% endif %}
+            {% endfor %}
+          </tr>{% endfor %}
+        </tbody>
     </table></div>
     {% else %}
     <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce an empty data set with the selected report settings.</div>

@@ -1,0 +1,9 @@
+{% macro project_path(value, compact=false) -%}
+  {% set parts = (value|string).split(' / ') %}
+  <span class="report-project-path{% if compact %} report-project-path-compact{% endif %}" title="{{ value }}" aria-label="Project path: {{ value }}">
+    {% for part in parts %}
+      {% if not loop.first %}<span class="report-project-path-separator" aria-hidden="true">›</span>{% endif %}
+      <span class="report-project-path-level{% if loop.last %} report-project-path-current{% else %} report-project-path-parent{% endif %}">{{ part }}</span>
+    {% endfor %}
+  </span>
+{%- endmacro %}

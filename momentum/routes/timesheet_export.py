@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, Response, render_template, request, session
 
 from ..db import get_db
+from ..project_hierarchy import project_hierarchy_columns
 from .projects import login_required
 
 
@@ -74,7 +75,7 @@ def matching_entries(user_id, start_timestamp, end_timestamp):
             SELECT
                 te.start_timestamp,
                 te.end_timestamp,
-                p.name,
+                COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                 te.activity,
                 te.description
             FROM time_entries AS te
@@ -103,6 +104,7 @@ def display_entry(entry):
         "start_timestamp": format_csv_timestamp(entry_start),
         "end_timestamp": format_csv_timestamp(entry_end),
         "project_name": project_name,
+        "project_hierarchy": project_hierarchy_columns(project_name),
         "activity": activity,
         "description": description or "",
         "duration": f"{duration_hours:.2f}",
@@ -113,7 +115,8 @@ def _printable_projects(cursor, user_id):
     """Return every current project membership available to the user."""
     cursor.execute(
         """
-        SELECT p.project_id, p.name
+        SELECT p.project_id,
+               COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE pm.user_id = %s
@@ -207,7 +210,9 @@ def _printable_entries(cursor, user_id, project_ids, start_date, end_date):
     )
     cursor.execute(
         """
-        SELECT te.project_id, p.name, te.start_timestamp, te.end_timestamp,
+        SELECT te.project_id,
+               COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
+               te.start_timestamp, te.end_timestamp,
                te.activity, te.description
         FROM time_entries AS te
         INNER JOIN projects AS p ON p.project_id = te.project_id
@@ -485,16 +490,11 @@ def export_timesheet():
     writer.writerow(CSV_HEADERS)
 
     for entry in displayed_entries:
-        writer.writerow(
-            [
-                entry["start_timestamp"],
-                entry["end_timestamp"],
-                entry["project_name"],
-                entry["activity"],
-                entry["description"],
-                entry["duration"],
-            ]
-        )
+        writer.writerow([
+            entry["start_timestamp"], entry["end_timestamp"],
+            entry["project_name"], entry["activity"],
+            entry["description"], entry["duration"],
+        ])
 
     return Response(
         output.getvalue(),

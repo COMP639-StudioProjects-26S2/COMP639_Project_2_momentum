@@ -69,6 +69,32 @@ CREATE TABLE IF NOT EXISTS time_entries (
 CREATE INDEX IF NOT EXISTS time_entries_project_start_index ON time_entries (project_id, start_timestamp DESC);
 CREATE INDEX IF NOT EXISTS time_entries_user_start_index ON time_entries (user_id, start_timestamp DESC);
 
+-- Label tables are part of the base structure. Subscription-backed mutation
+-- triggers are installed by sql/011_time_entry_labels.sql after migration 003.
+CREATE TABLE IF NOT EXISTS labels (
+    label_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    name VARCHAR(80) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT labels_name_not_blank CHECK (btrim(name) <> '')
+);
+CREATE UNIQUE INDEX IF NOT EXISTS labels_user_name_ci_unique
+    ON labels (user_id, LOWER(btrim(name)));
+CREATE INDEX IF NOT EXISTS labels_user_name_index
+    ON labels (user_id, LOWER(name), label_id);
+
+CREATE TABLE IF NOT EXISTS time_entry_labels (
+    time_entry_id BIGINT NOT NULL
+        REFERENCES time_entries(time_entry_id) ON DELETE CASCADE,
+    label_id BIGINT NOT NULL
+        REFERENCES labels(label_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (time_entry_id, label_id)
+);
+CREATE INDEX IF NOT EXISTS time_entry_labels_label_entry_index
+    ON time_entry_labels (label_id, time_entry_id);
+
 CREATE TABLE IF NOT EXISTS todo_tasks (
     task_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,

@@ -50,8 +50,30 @@ CREATE TABLE IF NOT EXISTS project_members (
     joined_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (project_id, user_id)
 );
+
+-- CMP2-50 is self-referential, so add it after the projects table exists.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS parent_project_id BIGINT
+    REFERENCES projects(project_id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS projects_parent_project_id_index
+    ON projects (parent_project_id);
 CREATE UNIQUE INDEX IF NOT EXISTS project_members_one_owner ON project_members (project_id) WHERE role = 'owner';
 CREATE INDEX IF NOT EXISTS project_members_user_id_index ON project_members (user_id);
+
+CREATE TABLE IF NOT EXISTS project_member_grants (
+    source_project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    role project_role NOT NULL,
+    share_subprojects BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source_project_id, project_id, user_id),
+    CONSTRAINT project_member_grants_share_only_at_source CHECK (
+        NOT share_subprojects OR source_project_id = project_id
+    ),
+    CONSTRAINT project_member_grants_non_owner CHECK (role <> 'owner')
+);
+CREATE INDEX IF NOT EXISTS project_member_grants_effective_index
+    ON project_member_grants (project_id, user_id);
 
 CREATE TABLE IF NOT EXISTS time_entries (
     time_entry_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

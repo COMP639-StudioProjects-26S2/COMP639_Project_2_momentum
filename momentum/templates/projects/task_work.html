@@ -73,6 +73,7 @@
             </div>
             <h2>{{ task.title }}</h2>
             <p>{{ task.description }}</p>
+            {% include "projects/_metric_display.html" %}
             <div class="task-work-details">
               <div class="task-work-detail">
                 <span class="task-work-detail-label">Task owner</span>
@@ -146,6 +147,7 @@
                     <button class="btn btn-outline-primary" type="submit">Pause</button>
                   </form>
                   <form method="post" action="{{ url_for('task_work_sessions.complete_task', project_id=project.project_id, task_id=task.task_id) }}" onsubmit="return confirm('Complete this task and save the current session?');">
+                    {% include "projects/_metric_actual.html" %}
                     <button class="btn btn-success" type="submit">Complete</button>
                   </form>
                 </div>

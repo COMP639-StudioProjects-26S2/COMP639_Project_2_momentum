@@ -46,6 +46,31 @@
               <p class="small text-muted mb-0">No profile image has been added.</p>
             {% endif %}
           </div>
+
+          <section class="profile-achievement-board" aria-labelledby="profile-achievements-heading">
+            <div class="profile-achievement-board-heading">
+              <h3 id="profile-achievements-heading">Earned achievements</h3>
+              {% if achievements %}<span>{{ achievements|length }}</span>{% endif %}
+            </div>
+            {% if achievements %}
+              <div class="profile-achievement-icons">
+                {% for achievement in achievements %}
+                  <a
+                    class="profile-achievement-icon-tile"
+                    href="{{ url_for('achievement_catalogue.catalogue') }}"
+                    title="{{ achievement.name }} — Unlocked {{ achievement.unlocked_at.strftime('%d %b %Y') }}"
+                    aria-label="{{ achievement.name }}. Unlocked {{ achievement.unlocked_at.strftime('%d %b %Y') }}"
+                  >
+                    <img class="profile-achievement-icon" src="{{ achievement.icon_path }}" alt="">
+                    <img class="profile-achievement-icon-shine" src="{{ achievement.icon_path }}" alt="" aria-hidden="true">
+                  </a>
+                {% endfor %}
+              </div>
+              <a class="profile-achievement-board-link" href="{{ url_for('achievement_catalogue.catalogue') }}">View achievement details</a>
+            {% else %}
+              <p class="profile-achievement-board-empty">No achievements earned yet. Complete challenges and your accomplishments will appear here.</p>
+            {% endif %}
+          </section>
         </div>
       </section>
     </aside>
@@ -105,4 +130,5 @@
       </div>
     </section>
   </div>
+
 {% endblock %}

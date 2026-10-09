@@ -12,6 +12,9 @@ class CreateProjectTaskTests(unittest.TestCase):
     def setUp(self):
         self.app = create_app({"TESTING": True, "SECRET_KEY": "test"})
         self.client = self.app.test_client()
+        from unittest.mock import patch
+        # Context processors retain the registered function, so inject template-only stubs.
+        self.app.context_processor(lambda: {"metric_choices": lambda: [], "task_metric_target": lambda task_id: None, "metric_edit_allowed": lambda: True})
 
     def log_in(self, user_id=1):
         with self.client.session_transaction() as session:

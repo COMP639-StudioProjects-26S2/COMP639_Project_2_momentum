@@ -38,6 +38,24 @@
       rows="4"
     >{{ form.get('description', '') }}</textarea>
 
+    <label class="form-label mt-3" for="parent_project_id">
+      Parent project <span aria-label="optional">(optional)</span>
+    </label>
+    <select class="form-select" id="parent_project_id" name="parent_project_id">
+      <option value="">Top-level project</option>
+      {% for candidate in parent_projects %}
+        <option value="{{ candidate.project_id }}"
+          {% if form.get('parent_project_id') == candidate.project_id %}selected{% endif %}
+          {% if not can_nest and form.get('parent_project_id') != candidate.project_id %}disabled{% endif %}
+        >{{ candidate.name }}</option>
+      {% endfor %}
+    </select>
+    {% if not can_nest %}
+      <div class="form-text">Your existing hierarchy remains available. Renew Trial or Premium to place this project beneath a different project.</div>
+    {% else %}
+      <div class="form-text">Choose an accessible project, or make this project top-level.</div>
+    {% endif %}
+
     <div class="d-flex gap-2 mt-4">
       <button class="btn btn-primary" type="submit">Save changes</button>
       <a

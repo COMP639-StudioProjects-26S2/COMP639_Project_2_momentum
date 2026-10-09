@@ -19,6 +19,15 @@ from ..metric_values import (
     prepare_metric_inputs,
     sync_metric_values,
 )
+from ..label_values import (
+    ENTRY_LABEL_VALUES_SQL,
+    insert_label_assignments,
+    label_form_state,
+    label_submission_present,
+    prepare_label_inputs,
+    label_values_from_row,
+    sync_label_assignments,
+)
 from ..time_entry_validation import has_overlapping_time_entry
 from .projects import login_required
 
@@ -64,6 +73,21 @@ def current_metric_form_state(connection, user_id, entry_id=None):
     if session.get("subscription_status", "free") not in {"trial", "premium"}:
         return False, []
     return metric_form_state(connection, user_id, entry_id)
+
+
+def current_label_form_state(connection, user_id, entry_id=None):
+    """Avoid loading selectable labels for a known Free new-entry session.
+
+    Existing labels on an entry are still loaded so they remain visible after
+    expiry.  Whenever the session says the account may be paid, the database
+    helper remains the authority for the current subscription decision.
+    """
+    if entry_id is None and session.get("subscription_status", "free") not in {
+        "trial",
+        "premium",
+    }:
+        return False, []
+    return label_form_state(connection, user_id, entry_id)
 
 
 def accessible_project(project_id, user_id):
@@ -296,6 +320,8 @@ def overall_timeline():
         "from_date": valid_filter_date(request.args.get("from_date", "")),
         "to_date": valid_filter_date(request.args.get("to_date", "")),
         "project_id": request.args.get("project_id", type=int),
+        "query": request.args.get("query", "").strip()[:150],
+        "label_ids": [],
     }
 
     with connection.cursor() as cursor:
@@ -304,17 +330,43 @@ def overall_timeline():
         cursor.execute(
             """
             SELECT p.project_id,
-                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name),
+                   COALESCE(
+                       (
+                           SELECT jsonb_agg(
+                               jsonb_build_object('label_id', l.label_id, 'name', l.name)
+                               ORDER BY LOWER(l.name), l.label_id
+                           )
+                           FROM labels AS l
+                           WHERE l.user_id = %s
+                       ),
+                       '[]'::jsonb
+                   ) AS labels
             FROM projects AS p
             INNER JOIN project_members AS pm ON pm.project_id = p.project_id
             WHERE pm.user_id = %s
               AND pm.role IN ('owner', 'collaborator')
             ORDER BY p.name ASC
             """,
-            (user_id,),
+            (user_id, user_id),
         )
         projects = cursor.fetchall()
         allowed_project_ids = {project[0] for project in projects}
+        available_labels = (
+            projects[0][2]
+            if projects and len(projects[0]) > 2 and isinstance(projects[0][2], list)
+            else []
+        )
+        allowed_label_ids = {
+            item.get("label_id") for item in available_labels if isinstance(item, dict)
+        }
+        for value in request.args.getlist("label_ids"):
+            try:
+                label_id = int(value)
+            except (TypeError, ValueError):
+                continue
+            if label_id in allowed_label_ids and label_id not in filters["label_ids"]:
+                filters["label_ids"].append(label_id)
         if filters["project_id"] not in allowed_project_ids:
             filters["project_id"] = None
 
@@ -329,6 +381,19 @@ def overall_timeline():
         if filters["project_id"]:
             conditions.append("te.project_id = %s")
             parameters.append(filters["project_id"])
+        if filters["query"]:
+            conditions.append(
+                "(te.activity ILIKE %s OR COALESCE(te.description, '') ILIKE %s OR p.name ILIKE %s)"
+            )
+            term = f"%{filters['query']}%"
+            parameters.extend((term, term, term))
+        if filters["label_ids"]:
+            conditions.append(
+                "EXISTS (SELECT 1 FROM time_entry_labels AS tel "
+                "WHERE tel.time_entry_id = te.time_entry_id "
+                "AND tel.label_id = ANY(%s))"
+            )
+            parameters.append(filters["label_ids"])
 
         cursor.execute(
             f"""
@@ -340,7 +405,8 @@ def overall_timeline():
                 te.end_timestamp,
                 te.activity,
                 te.description,
-                {ENTRY_METRIC_VALUES_SQL} AS metric_values
+                {ENTRY_METRIC_VALUES_SQL} AS metric_values,
+                {ENTRY_LABEL_VALUES_SQL} AS label_values
             FROM time_entries AS te
             INNER JOIN project_members AS pm
                 ON pm.project_id = te.project_id
@@ -369,6 +435,7 @@ def overall_timeline():
                 "activity": row[5],
                 "description": row[6],
                 "metric_values": metric_values_from_row(row),
+                "label_values": label_values_from_row(row),
                 "duration_hours": f"{duration_hours:.2f}",
                 "can_quick_update": not any(filters.values())
                 and quick_update_available
@@ -382,6 +449,7 @@ def overall_timeline():
         "time_entries/timeline.html",
         entries=entries,
         projects=projects,
+        available_labels=available_labels,
         filters=filters,
         quick_update_now=current_time.strftime('%Y-%m-%dT%H:%M:%S'),
         quick_update_timezone=str(user_time_zone()),
@@ -744,6 +812,8 @@ def create_from_timeline():
     metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
         available_metrics
     )
+    label_access, available_labels = current_label_form_state(connection, user_id)
+    label_inputs, label_ids, label_errors = prepare_label_inputs(available_labels)
 
     today = datetime.now(user_time_zone()).date().isoformat()
     form = {
@@ -770,6 +840,15 @@ def create_from_timeline():
                 available_metrics, request.form
             )
         errors.extend(metric_errors)
+        if not label_access and label_submission_present(request.form):
+            label_errors = [
+                "An active Trial or Premium subscription is required to apply labels."
+            ]
+        elif label_access:
+            label_inputs, label_ids, label_errors = prepare_label_inputs(
+                available_labels, request.form
+            )
+        errors.extend(label_errors)
 
         if not form["project_id"]:
             errors.append("Select a project.")
@@ -816,6 +895,7 @@ def create_from_timeline():
                     )
                     new_entry_id = cursor.fetchone()[0]
                     insert_metric_values(cursor, new_entry_id, metric_values)
+                    insert_label_assignments(cursor, new_entry_id, label_ids)
                 newly_unlocked = award_achievements(
                     connection,
                     user_id,
@@ -846,6 +926,8 @@ def create_from_timeline():
         return_url=return_url,
         metric_access=metric_access,
         metric_inputs=metric_inputs,
+        label_access=label_access,
+        label_inputs=label_inputs,
     )
 
 
@@ -866,6 +948,8 @@ def create(project_id):
     metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
         available_metrics
     )
+    label_access, available_labels = current_label_form_state(connection, user_id)
+    label_inputs, label_ids, label_errors = prepare_label_inputs(available_labels)
 
     if request.method == "GET":
         return render_template(
@@ -878,6 +962,8 @@ def create(project_id):
             errors=[],
             metric_access=metric_access,
             metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         )
 
     form = form_values(request.form)
@@ -891,10 +977,20 @@ def create(project_id):
             available_metrics, request.form
         )
     errors.extend(metric_errors)
+    if not label_access and label_submission_present(request.form):
+        label_errors = [
+            "An active Trial or Premium subscription is required to apply labels."
+        ]
+    elif label_access:
+        label_inputs, label_ids, label_errors = prepare_label_inputs(
+            available_labels, request.form
+        )
+    errors.extend(label_errors)
     if errors:
         return render_template(
             "time_entries/create.html", project=project, form=form, errors=errors,
             metric_access=metric_access, metric_inputs=metric_inputs,
+            label_access=label_access, label_inputs=label_inputs,
         ), 400
 
     # SCRUM-50: Check every project entry owned by this user before saving.
@@ -917,6 +1013,8 @@ def create(project_id):
                 ],
                 metric_access=metric_access,
                 metric_inputs=metric_inputs,
+                label_access=label_access,
+                label_inputs=label_inputs,
             ),
             409,
         )
@@ -941,6 +1039,7 @@ def create(project_id):
             )
             new_entry_id = cursor.fetchone()[0]
             insert_metric_values(cursor, new_entry_id, metric_values)
+            insert_label_assignments(cursor, new_entry_id, label_ids)
         newly_unlocked = award_achievements(
             connection,
             user_id,
@@ -958,6 +1057,8 @@ def create(project_id):
                 errors=["This entry overlaps another time entry. Choose a different time range."],
                 metric_access=metric_access,
                 metric_inputs=metric_inputs,
+                label_access=label_access,
+                label_inputs=label_inputs,
             ),
             409,
         )
@@ -972,6 +1073,8 @@ def create(project_id):
                 ],
                 metric_access=metric_access,
                 metric_inputs=metric_inputs,
+                label_access=label_access,
+                label_inputs=label_inputs,
             ),
             400,
         )
@@ -1172,19 +1275,31 @@ def edit(entry_id):
     metric_inputs, metric_values, metric_errors = prepare_metric_inputs(
         available_metrics
     )
+    label_access, available_labels = current_label_form_state(
+        connection, user_id, entry_id
+    )
+    label_inputs, label_ids, label_errors = prepare_label_inputs(available_labels)
     return_url = safe_internal_url(
         request.values.get("next"),
         url_for("projects.view_project", project_id=entry[1]),
     )
     if request.method == "GET":
         return render_template(
-            "time_entries/edit.html", project=project, form=entry_form(entry), errors=[], return_url=return_url,
-            metric_access=metric_access, metric_inputs=metric_inputs,
+            "time_entries/edit.html",
+            project=project,
+            form=entry_form(entry),
+            errors=[],
+            return_url=return_url,
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         )
 
     form = form_values(request.form)
     start_timestamp, end_timestamp, errors = validate_time_entry(form)
     change_metrics = metric_access or metric_submission_present(request.form)
+    change_labels = label_access or label_submission_present(request.form)
     if not metric_access and metric_submission_present(request.form):
         metric_errors = [
             "An active Trial or Premium subscription is required to change Metric values."
@@ -1194,10 +1309,26 @@ def edit(entry_id):
             available_metrics, request.form
         )
     errors.extend(metric_errors)
+    if not label_access and label_submission_present(request.form):
+        label_errors = [
+            "An active Trial or Premium subscription is required to change labels."
+        ]
+    elif label_access:
+        label_inputs, label_ids, label_errors = prepare_label_inputs(
+            available_labels, request.form
+        )
+    errors.extend(label_errors)
     if errors:
         return render_template(
-            "time_entries/edit.html", project=project, form=form, errors=errors, return_url=return_url,
-            metric_access=metric_access, metric_inputs=metric_inputs,
+            "time_entries/edit.html",
+            project=project,
+            form=form,
+            errors=errors,
+            return_url=return_url,
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         ), 400
 
     if has_overlapping_time_entry(
@@ -1215,6 +1346,8 @@ def edit(entry_id):
             return_url=return_url,
             metric_access=metric_access,
             metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         ), 409
 
     try:
@@ -1233,6 +1366,10 @@ def edit(entry_id):
                 sync_metric_values(
                     cursor, entry_id, metric_values, available_metrics
                 )
+            if change_labels:
+                sync_label_assignments(
+                    cursor, entry_id, label_ids, available_labels
+                )
         newly_unlocked = award_achievements(
             connection,
             user_id,
@@ -1246,6 +1383,7 @@ def edit(entry_id):
             "time_entries/edit.html", project=project, form=form, return_url=return_url,
             errors=["This entry overlaps another time entry. Choose a different time range."],
             metric_access=metric_access, metric_inputs=metric_inputs,
+            label_access=label_access, label_inputs=label_inputs,
         ), 409
     except psycopg2.Error:
         connection.rollback()
@@ -1256,6 +1394,7 @@ def edit(entry_id):
                 "Check the values and try again."
             ],
             metric_access=metric_access, metric_inputs=metric_inputs,
+            label_access=label_access, label_inputs=label_inputs,
         ), 400
 
     flash("Time entry updated successfully.", "success")

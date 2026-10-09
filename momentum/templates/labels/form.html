@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% set editing = label is not none %}
+{% block title %}{{ 'Rename' if editing else 'Create' }} label | Momentum{% endblock %}
+{% block content %}
+<nav class="project-breadcrumb mb-3" aria-label="Breadcrumb"><ol class="breadcrumb mb-0"><li class="breadcrumb-item"><a href="{{ url_for('labels.index') }}">My labels</a></li><li class="breadcrumb-item active" aria-current="page">{{ 'Rename label' if editing else 'Create label' }}</li></ol></nav>
+<section class="app-panel app-panel-wide time-content-panel" style="max-width: 46rem;">
+  <h1 class="h2 mb-2">{{ 'Rename label' if editing else 'Create a label' }}</h1>
+  <p class="text-muted mb-4">A label is personal to your account and can be applied to multiple Time Entries.</p>
+  {% if errors %}<div class="alert alert-danger" role="alert"><ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post" novalidate><div class="mb-4"><label class="form-label" for="name">Label name</label><input class="form-control" id="name" name="name" type="text" maxlength="80" required value="{{ form.name }}" placeholder="e.g. Billable" autocomplete="off"><div class="form-text">Names are unique for your account, ignoring capitalization.</div></div><div class="d-flex gap-2"><button class="btn btn-primary" type="submit">{{ 'Save name' if editing else 'Create label' }}</button><a class="btn btn-outline-secondary" href="{{ url_for('labels.index') }}">Cancel</a></div></form>
+</section>
+{% endblock %}

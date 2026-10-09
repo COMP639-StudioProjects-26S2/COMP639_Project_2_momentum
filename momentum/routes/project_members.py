@@ -53,10 +53,28 @@ def remove_member(project_id, member_id):
         # time entries deliberately remain untouched.
         cursor.execute(
             """
+            WITH removed_grants AS (
+                DELETE FROM project_member_grants
+                WHERE source_project_id = %s
+                  AND project_id = %s
+                  AND user_id = %s
+            )
             DELETE FROM project_members
             WHERE project_id = %s AND user_id = %s
+              AND NOT EXISTS (
+                  SELECT 1 FROM project_member_grants
+                  WHERE project_id = %s AND user_id = %s
+              )
             """,
-            (project_id, member_id),
+            (
+                project_id,
+                project_id,
+                member_id,
+                project_id,
+                member_id,
+                project_id,
+                member_id,
+            ),
         )
         cursor.execute(
             """

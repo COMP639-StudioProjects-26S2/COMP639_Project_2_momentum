@@ -78,7 +78,18 @@ class RemoveProjectMemberTests(unittest.TestCase):
             if "DELETE FROM project_members" in call.args[0]
         ]
         self.assertEqual(len(delete_calls), 1)
-        self.assertEqual(delete_calls[0].args[1], (self.project_id, 2))
+        self.assertEqual(
+            delete_calls[0].args[1],
+            (
+                self.project_id,
+                self.project_id,
+                2,
+                self.project_id,
+                2,
+                self.project_id,
+                2,
+            ),
+        )
         connection.commit.assert_called_once()
 
     def test_ac3_removed_user_cannot_access_project_directly(self):

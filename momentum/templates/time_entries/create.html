@@ -44,6 +44,7 @@
       <textarea class="form-control" id="description" name="description" rows="4">{{ form.get('description', '') }}</textarea>
     </div>
     {% include "time_entries/_metric_fields.html" %}
+    {% include "time_entries/_label_fields.html" %}
     <div class="d-flex flex-wrap gap-2">
       <button class="btn btn-primary" type="submit">Record time</button>
       <a class="btn btn-outline-secondary" href="{{ url_for('projects.view_project', project_id=project[0]) }}">Cancel</a>

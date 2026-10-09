@@ -72,6 +72,5 @@ class ShareNestedProjectsTests(unittest.TestCase):
         self.assertIn("prevent_opted_out_project_grant", sql)
         self.assertIn("DELETE FROM project_members", sql)
 
-
 if __name__ == "__main__":
     unittest.main()

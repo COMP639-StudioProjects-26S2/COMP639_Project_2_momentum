@@ -44,6 +44,10 @@ database, prefer the comprehensive `database_schema.sql`; it includes the same
 users table plus the shared project and time-entry tables. Coordinate changes to
 the comprehensive schema with the database owner before merging them.
 
+Personal time-entry labels require `sql/011_time_entry_labels.sql`. Apply it
+after `sql/003_premium_feature.sql`, because its database safeguards use the
+subscription-tier function introduced by migration 003.
+
 ## Subscription-expiry task (CMP2-7)
 
 After applying `sql/003_premium_feature.sql`, schedule the following command at

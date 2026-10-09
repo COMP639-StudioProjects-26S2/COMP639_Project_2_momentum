@@ -1,0 +1,29 @@
+{% if label_access %}
+  <section class="mb-4" aria-labelledby="entry-labels-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+      <div>
+        <h2 class="h5 mb-1" id="entry-labels-heading">Labels</h2>
+        <p class="text-muted mb-0">Choose any labels that classify this work.</p>
+      </div>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('labels.index') }}">Manage labels</a>
+    </div>
+    {% if label_inputs %}
+      <div class="d-flex flex-wrap gap-2">
+        {% for label in label_inputs %}
+          <div class="form-check form-check-inline border rounded-pill px-3 py-2 me-0">
+            <input class="form-check-input" id="entry-label-{{ label.label_id }}" name="label_ids" type="checkbox" value="{{ label.label_id }}"{% if label.selected %} checked{% endif %}>
+            <label class="form-check-label" for="entry-label-{{ label.label_id }}">{{ label.name }}</label>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted border rounded-3 p-3 mb-0">No labels yet. <a href="{{ url_for('labels.create') }}">Create your first label</a>.</p>
+    {% endif %}
+  </section>
+{% elif label_inputs %}
+  <section class="mb-4" aria-labelledby="saved-labels-heading">
+    <h2 class="h6 mb-2" id="saved-labels-heading">Saved labels</h2>
+    <p class="text-muted small mb-2">These labels remain on this Time Entry. Renew Trial or Premium access to change them.</p>
+    {% for label in label_inputs if label.selected %}<span class="badge text-bg-secondary me-1">{{ label.name }}</span>{% endfor %}
+  </section>
+{% endif %}

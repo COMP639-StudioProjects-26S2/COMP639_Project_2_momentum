@@ -81,7 +81,7 @@ class SelectCustomExportDataTests(unittest.TestCase):
         self.assertEqual(rows[0], ["Project", "Activity"])
         self.assertEqual(rows[1], ["Alpha", "Review"])
         query, params = cursor.execute.call_args_list[-1].args
-        self.assertIn("te.project_id = ANY(%s)", query)
+        self.assertIn("te.project_id = ANY(%s::bigint[])", query)
         self.assertEqual(params[1], [1, 2])
 
     def test_no_matching_records_preview_shows_clear_message(self):
@@ -130,7 +130,8 @@ class SelectCustomExportDataTests(unittest.TestCase):
         rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual(rows, [["Project", "Labels"], ["Alpha", "Billable"]])
         query, parameters = cursor.execute.call_args_list[-1].args
-        self.assertIn("selected_labels.label_id = ANY(%s)", query)
+        self.assertIn("selected_labels.label_id = ANY(%s::bigint[])", query)
+        self.assertIn("te.project_id = ANY(%s::bigint[])", query)
         self.assertEqual(parameters[-2:], (["3"], ["3"]))
 
 

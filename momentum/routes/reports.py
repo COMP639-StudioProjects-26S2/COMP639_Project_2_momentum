@@ -212,7 +212,7 @@ def valid_custom_export_projects(user_id, project_ids):
             FROM project_members AS pm
             WHERE pm.user_id = %s
               AND pm.role IN ('owner', 'collaborator')
-              AND pm.project_id = ANY(%s)
+              AND pm.project_id = ANY(%s::bigint[])
             """,
             (user_id, project_ids),
         )
@@ -232,7 +232,7 @@ def valid_custom_export_labels(user_id, label_ids):
     connection = get_db()
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT COUNT(*) FROM labels WHERE user_id = %s AND label_id = ANY(%s)",
+            "SELECT COUNT(*) FROM labels WHERE user_id = %s AND label_id = ANY(%s::bigint[])",
             (user_id, selected),
         )
         return cursor.fetchone()[0] == len(selected)
@@ -314,7 +314,7 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date, label_ids
             INNER JOIN projects AS p ON p.project_id = te.project_id
             INNER JOIN users AS u ON u.user_id = te.user_id
             WHERE te.user_id = %s
-              AND te.project_id = ANY(%s)
+              AND te.project_id = ANY(%s::bigint[])
               AND te.start_timestamp >= %s
               AND te.start_timestamp < (%s::date + INTERVAL '1 day')
               AND (
@@ -323,7 +323,7 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date, label_ids
                         SELECT 1
                         FROM time_entry_labels AS selected_labels
                         WHERE selected_labels.time_entry_id = te.time_entry_id
-                          AND selected_labels.label_id = ANY(%s)
+                          AND selected_labels.label_id = ANY(%s::bigint[])
                     )
               )
             ORDER BY te.start_timestamp, te.time_entry_id

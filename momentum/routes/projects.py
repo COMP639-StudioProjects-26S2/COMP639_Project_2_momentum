@@ -142,7 +142,8 @@ def accessible_project(cursor, project_id):
             p.cover_image_path,
             p.created_at,
             p.archived_at,
-            p.parent_project_id
+            p.parent_project_id,
+            COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE p.project_id = %s AND pm.user_id = %s
@@ -162,6 +163,7 @@ def accessible_project(cursor, project_id):
         "archived_at": row[6] if len(row) > 6 else None,
         "is_archived": bool(row[6]) if len(row) > 6 else False,
         "parent_project_id": row[7] if len(row) > 7 else None,
+        "project_path": row[8] if len(row) > 8 else row[1],
     }
 
 
@@ -725,16 +727,17 @@ def export_project_entries(project_id):
         )
         rows = cursor.fetchall()
 
+    project_path = project.get("project_path", project["name"])
     if request.form.get("action") == "preview":
         return render_template(
             "projects/export.html",
             project=project,
             form=form,
             errors=[],
-            preview_entries=_display_project_export_rows(project["name"], rows),
+            preview_entries=_display_project_export_rows(project_path, rows),
         )
 
-    csv_text = _build_project_csv(project["name"], rows)
+    csv_text = _build_project_csv(project_path, rows)
     filename = f"project-{project_id}-entries.csv"
     return Response(
         csv_text,
@@ -1393,6 +1396,16 @@ def add_project_member(project_id):
                     errors.append("The selected user could not be found.")
                     status_code = 404
                 else:
+                    # An explicit owner invitation reverses a previous leave or
+                    # removal before either the effective membership or its
+                    # direct grant is recreated.
+                    cursor.execute(
+                        """
+                        DELETE FROM project_member_opt_outs
+                        WHERE project_id = %s AND user_id = %s
+                        """,
+                        (project_id, target_user_id),
+                    )
                     try:
                         # PostgreSQL checks the owner's subscription at this
                         # exact write, so stale pages and concurrent requests

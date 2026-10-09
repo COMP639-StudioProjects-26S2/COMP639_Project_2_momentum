@@ -96,7 +96,9 @@ def accessible_project(project_id, user_id):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT projects.project_id, projects.name, project_members.role
+            SELECT projects.project_id,
+                   COALESCE(accessible_project_path(projects.project_id, project_members.user_id), projects.name),
+                   project_members.role
             FROM projects
             JOIN project_members ON project_members.project_id = projects.project_id
             WHERE projects.project_id = %s
@@ -211,7 +213,8 @@ def most_recent_eligible_entry(connection, user_id, current_time):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT te.time_entry_id, te.project_id, p.name,
+            SELECT te.time_entry_id, te.project_id,
+                   COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                    te.start_timestamp, te.end_timestamp,
                    te.activity, te.description
             FROM time_entries AS te
@@ -235,7 +238,8 @@ def editable_entry(connection, entry_id, user_id):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT te.time_entry_id, te.project_id, p.name,
+            SELECT te.time_entry_id, te.project_id,
+                   COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                    te.start_timestamp, te.end_timestamp,
                    te.activity, te.description
             FROM time_entries AS te
@@ -325,7 +329,8 @@ def overall_timeline():
         # used by the timeline; viewer-only projects must never be offered.
         cursor.execute(
             """
-            SELECT p.project_id, p.name,
+            SELECT p.project_id,
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name),
                    COALESCE(
                        (
                            SELECT jsonb_agg(
@@ -395,7 +400,7 @@ def overall_timeline():
             SELECT
                 te.time_entry_id,
                 p.project_id,
-                p.name,
+                COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                 te.start_timestamp,
                 te.end_timestamp,
                 te.activity,
@@ -463,7 +468,7 @@ def project_time_summary():
             """
             SELECT
                 p.project_id,
-                p.name,
+                COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name),
                 COALESCE(
                     SUM(
                         EXTRACT(
@@ -535,7 +540,8 @@ def calendar_view():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name
+            SELECT p.project_id,
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
             FROM projects AS p
             INNER JOIN project_members AS pm ON pm.project_id = p.project_id
             WHERE pm.user_id = %s AND pm.role IN ('owner', 'collaborator')
@@ -564,7 +570,7 @@ def calendar_view():
             SELECT
                 te.time_entry_id,
                 p.project_id,
-                p.name,
+                COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                 te.start_timestamp,
                 te.end_timestamp,
                 te.activity,
@@ -790,7 +796,8 @@ def create_from_timeline():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name
+            SELECT p.project_id,
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
             FROM projects AS p
             INNER JOIN project_members AS pm ON pm.project_id = p.project_id
             WHERE pm.user_id = %s

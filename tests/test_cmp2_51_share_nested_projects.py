@@ -64,6 +64,13 @@ class ShareNestedProjectsTests(unittest.TestCase):
         self.assertIn("COUNT(*) = 0 THEN NULL", sql)
         self.assertIn("project_member_grants_non_owner", sql)
 
+    def test_membership_revocation_survives_hierarchy_refreshes(self):
+        sql = (ROOT / "sql" / "010_project_membership_revocations.sql").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("project_member_opt_outs", sql)
+        self.assertIn("prevent_opted_out_project_grant", sql)
+        self.assertIn("DELETE FROM project_members", sql)
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,7 @@ from flask import (
 )
 
 from ..db import assert_export_allowed, export_error_message, get_db, validate_export_request
-from ..achievements import award_achievements
+from ..achievements import award_achievements, queue_achievement_notifications
 from ..project_cover_storage import remove_project_cover_file
 from ..project_access import LEAVABLE_ROLES, OWNER_ROLE
 from ..metric_values import ENTRY_METRIC_VALUES_SQL, metric_values_from_row
@@ -141,7 +141,8 @@ def accessible_project(cursor, project_id):
             p.description,
             p.cover_image_path,
             p.created_at,
-            p.archived_at
+            p.archived_at,
+            p.parent_project_id
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE p.project_id = %s AND pm.user_id = %s
@@ -160,7 +161,125 @@ def accessible_project(cursor, project_id):
         "created_at": row[5] if len(row) > 5 else None,
         "archived_at": row[6] if len(row) > 6 else None,
         "is_archived": bool(row[6]) if len(row) > 6 else False,
+        "parent_project_id": row[7] if len(row) > 7 else None,
     }
+
+
+def project_hierarchy_display(cursor, project_id):
+    """Return the accessible breadcrumb path and directly accessible children."""
+    cursor.execute(
+        """
+        WITH RECURSIVE path AS (
+            SELECT project_id, name, parent_project_id, 0 AS distance
+            FROM projects WHERE project_id = %s
+            UNION ALL
+            SELECT p.project_id, p.name, p.parent_project_id, path.distance + 1
+            FROM projects AS p
+            INNER JOIN path ON p.project_id = path.parent_project_id
+        )
+        SELECT path.project_id, path.name
+        FROM path
+        INNER JOIN project_members AS pm ON pm.project_id = path.project_id
+        WHERE pm.user_id = %s
+        ORDER BY path.distance DESC
+        """,
+        (project_id, session["user_id"]),
+    )
+    project_path = [
+        {"project_id": row[0], "name": row[1]} for row in cursor.fetchall()
+    ]
+    cursor.execute(
+        """
+        SELECT p.project_id, p.name, pm.role, p.archived_at
+        FROM projects AS p
+        INNER JOIN project_members AS pm ON pm.project_id = p.project_id
+        WHERE p.parent_project_id = %s AND pm.user_id = %s
+        ORDER BY LOWER(p.name), p.project_id
+        """,
+        (project_id, session["user_id"]),
+    )
+    children = [
+        {
+            "project_id": row[0],
+            "name": row[1],
+            "role": str(row[2]).lower(),
+            "is_archived": bool(row[3]),
+        }
+        for row in cursor.fetchall()
+    ]
+    return project_path, children
+
+
+def hierarchy_form_options(cursor, user_id, current_project_id=None):
+    """Return subscription state and accessible projects eligible for selection."""
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    tier_row = cursor.fetchone()
+    tier = str(tier_row[0]).lower() if tier_row else "free"
+    cursor.execute(
+        """
+        SELECT p.project_id, p.name
+        FROM projects AS p
+        INNER JOIN project_members AS pm ON pm.project_id = p.project_id
+        WHERE pm.user_id = %s
+          AND (%s IS NULL OR p.project_id <> %s)
+        ORDER BY LOWER(p.name), p.project_id
+        """,
+        (user_id, current_project_id, current_project_id),
+    )
+    return tier in {"trial", "premium"}, [
+        {"project_id": row[0], "name": row[1]} for row in cursor.fetchall()
+    ]
+
+
+def parse_parent_project_id(form, errors):
+    """Parse the optional hierarchy parent submitted by a project form."""
+    raw_value = form.get("parent_project_id", "").strip()
+    if not raw_value:
+        return None
+    try:
+        value = int(raw_value)
+    except ValueError:
+        errors.append("Select a valid parent project.")
+        return None
+    if value <= 0:
+        errors.append("Select a valid parent project.")
+        return None
+    return value
+
+
+def validate_parent_choice(cursor, user_id, parent_project_id, can_nest, errors):
+    """Ensure a requested parent is accessible and nesting is currently enabled."""
+    if parent_project_id is None:
+        return
+    if not can_nest:
+        errors.append(
+            "An active Trial or Premium subscription is required to create a sub-project."
+        )
+        return
+    cursor.execute(
+        """
+        SELECT 1 FROM project_members
+        WHERE project_id = %s AND user_id = %s
+        """,
+        (parent_project_id, user_id),
+    )
+    if cursor.fetchone() is None:
+        errors.append("Select a parent project you can access.")
+
+
+def hierarchy_error_message(error):
+    """Translate intentional database hierarchy errors into safe form feedback."""
+    text = str(error)
+    for message in (
+        "An active Trial or Premium subscription is required to create a sub-project",
+        "The parent project must be accessible to the project owner",
+        "Project hierarchy cannot contain a cycle",
+        "Project hierarchy cannot be more than four levels",
+        "A project cannot be its own parent",
+    ):
+        if message in text:
+            return message + "."
+    return None
 
 
 def _display_timestamp(value):
@@ -237,6 +356,12 @@ def render_project_overview(
         if project is None:
             abort(missing_status)
         entries = all_project_time_entries(cursor, project_id)
+        try:
+            project_path, child_projects = project_hierarchy_display(cursor, project_id)
+        except (IndexError, StopIteration, TypeError, ValueError):
+            # Some legacy/custom database adapters may not yet expose the new
+            # hierarchy result shape; the project itself must remain usable.
+            project_path, child_projects = [], []
 
     from .time_entries import most_recent_eligible_entry, user_time_zone, display_timestamp
 
@@ -268,6 +393,8 @@ def render_project_overview(
             cover_image_errors=cover_image_errors,
             quick_update_now=quick_update_now.strftime('%Y-%m-%dT%H:%M:%S'),
             quick_update_timezone=str(user_time_zone()),
+            project_path=project_path,
+            child_projects=child_projects,
             maximum_cover_image_mb=current_app.config[
                 "PROJECT_COVER_IMAGE_MAX_BYTES"
             ]
@@ -341,6 +468,73 @@ def project_activity_report(project_id):
 def view_project(project_id):
     """Show a private project and its complete historical time entries."""
     return render_project_overview(project_id, missing_status=403)
+
+
+@bp.get("/<int:project_id>/leaderboard")
+@login_required
+def project_leaderboard(project_id):
+    """Rank current project members by project-attributed achievements."""
+    connection = get_db()
+    with connection.cursor() as cursor:
+        project = accessible_project(cursor, project_id)
+        if project is None:
+            abort(403)
+
+        cursor.execute(
+            """
+            SELECT
+                u.user_id,
+                u.username,
+                u.first_name,
+                u.last_name,
+                pm.role,
+                COALESCE(SUM(ad.points), 0)::INTEGER AS achievement_points,
+                COUNT(ua.achievement_id)::INTEGER AS achievement_count,
+                MIN(ua.unlocked_at) AS first_achievement_at
+            FROM project_members AS pm
+            INNER JOIN users AS u ON u.user_id = pm.user_id
+            LEFT JOIN user_achievements AS ua
+              ON ua.user_id = pm.user_id
+             AND ua.project_id = pm.project_id
+             AND ua.unlocked_at IS NOT NULL
+            LEFT JOIN achievement_definitions AS ad
+              ON ad.achievement_id = ua.achievement_id
+            WHERE pm.project_id = %s
+            GROUP BY u.user_id, u.username, u.first_name, u.last_name, pm.role
+            ORDER BY
+                achievement_points DESC,
+                achievement_count DESC,
+                first_achievement_at ASC NULLS LAST,
+                LOWER(u.username),
+                u.user_id
+            """,
+            (project_id,),
+        )
+        rows = cursor.fetchall()
+
+    leaderboard = [
+        {
+            "rank": rank,
+            "user_id": row[0],
+            "username": row[1],
+            "display_name": " ".join(
+                value for value in (row[2], row[3]) if value
+            ) or row[1],
+            "role": str(row[4]).lower(),
+            "points": row[5],
+            "achievement_count": row[6],
+            "first_achievement_at": row[7],
+            "is_current_user": row[0] == session["user_id"],
+        }
+        for rank, row in enumerate(rows, start=1)
+    ]
+
+    return render_template(
+        "projects/leaderboard.html",
+        project=project,
+        project_role=project["current_user_role"],
+        leaderboard=leaderboard,
+    )
 
 
 def _parse_export_timestamp(value, label, errors):
@@ -554,7 +748,19 @@ def current_members(cursor, project_id):
     """Load the project's current members without exposing unrelated users."""
     cursor.execute(
         """
-        SELECT u.user_id, u.username, u.email, pm.role, pm.joined_at
+        SELECT u.user_id, u.username, u.email, pm.role, pm.joined_at,
+               EXISTS (
+                   SELECT 1 FROM project_member_grants g
+                   WHERE g.project_id = pm.project_id
+                     AND g.user_id = pm.user_id
+                     AND g.source_project_id = g.project_id
+               ) AS has_direct_access,
+               EXISTS (
+                   SELECT 1 FROM project_member_grants g
+                   WHERE g.project_id = pm.project_id
+                     AND g.user_id = pm.user_id
+                     AND g.source_project_id <> g.project_id
+               ) AS has_inherited_access
         FROM project_members AS pm
         INNER JOIN users AS u ON u.user_id = pm.user_id
         WHERE pm.project_id = %s
@@ -585,6 +791,8 @@ def current_members(cursor, project_id):
                 "email": email,
                 "role": str(role).lower(),
                 "joined_at": joined_at,
+                "has_direct_access": bool(row[5]) if len(row) > 5 else True,
+                "has_inherited_access": bool(row[6]) if len(row) > 6 else False,
             }
         )
     return members
@@ -594,7 +802,8 @@ def owner_project(cursor, project_id):
     """Return project details only when the current user is its Owner."""
     cursor.execute(
         """
-        SELECT p.project_id, p.name, p.description, p.cover_image_path, p.archived_at
+        SELECT p.project_id, p.name, p.description, p.cover_image_path, p.archived_at,
+               p.parent_project_id
         FROM projects AS p
         INNER JOIN project_members AS pm ON pm.project_id = p.project_id
         WHERE p.project_id = %s
@@ -619,6 +828,7 @@ def owner_project(cursor, project_id):
         ),
         "archived_at": row[4] if len(row) > 4 else None,
         "is_archived": bool(row[4]) if len(row) > 4 else False,
+        "parent_project_id": row[5] if len(row) > 5 else None,
     }
 
 
@@ -1144,6 +1354,7 @@ def add_project_member(project_id):
     form = {
         "user_id": request.form.get("user_id", ""),
         "role": request.form.get("role", "").strip().lower(),
+        "share_subprojects": request.form.get("share_subprojects") == "1",
     }
     errors = []
     status_code = 200
@@ -1206,9 +1417,32 @@ def add_project_member(project_id):
                             )
                             status_code = 409
                         else:
+                            cursor.execute(
+                                """
+                                INSERT INTO project_member_grants
+                                    (source_project_id, project_id, user_id, role,
+                                     share_subprojects)
+                                VALUES (%s, %s, %s, %s, %s)
+                                ON CONFLICT (source_project_id, project_id, user_id)
+                                DO UPDATE SET role = EXCLUDED.role,
+                                              share_subprojects = EXCLUDED.share_subprojects
+                                """,
+                                (
+                                    project_id,
+                                    project_id,
+                                    target_user_id,
+                                    form["role"],
+                                    form["share_subprojects"],
+                                ),
+                            )
                             connection.commit()
+                            scope = (
+                                " and shared with all sub-projects"
+                                if form["share_subprojects"] else ""
+                            )
                             flash(
-                                f"{target_user[1]} was added as {form['role'].title()}.",
+                                f"{target_user[1]} was added as "
+                                f"{form['role'].title()}{scope}.",
                                 "success",
                             )
                             return redirect(
@@ -1259,11 +1493,28 @@ def create():
         flash("Log in to create a project.", "error")
         return redirect("/login")
 
+    connection = get_db()
     if request.method == "GET":
-        return render_template("projects/create.html", form={})
+        with connection.cursor() as cursor:
+            can_nest, parent_projects = hierarchy_form_options(cursor, user_id)
+        requested_parent = request.args.get("parent_project_id", "").strip()
+        selected_parent = (
+            int(requested_parent)
+            if requested_parent.isdigit()
+            and any(p["project_id"] == int(requested_parent) for p in parent_projects)
+            and can_nest
+            else None
+        )
+        return render_template(
+            "projects/create.html",
+            form={"parent_project_id": selected_parent},
+            errors=[],
+            can_nest=can_nest,
+            parent_projects=parent_projects,
+        )
 
     form, errors = validate_project_form(request.form)
-    connection = get_db()
+    form["parent_project_id"] = parse_parent_project_id(request.form, errors)
 
     # The same owner cannot have two projects with the same name.
     if not errors:
@@ -1291,12 +1542,22 @@ def create():
             if cursor.fetchone() is not None:
                 errors.append("You already own a project with this name.")
 
+    can_nest, parent_projects = False, []
+    if "parent_project_id" in request.form and not errors:
+        with connection.cursor() as cursor:
+            can_nest, parent_projects = hierarchy_form_options(cursor, user_id)
+            validate_parent_choice(
+                cursor, user_id, form["parent_project_id"], can_nest, errors
+            )
+
     if errors:
         return (
             render_template(
                 "projects/create.html",
                 form=form,
                 errors=errors,
+                can_nest=can_nest,
+                parent_projects=parent_projects,
             ),
             400,
         )
@@ -1322,6 +1583,11 @@ def create():
                 """,
                 (project_id, user_id),
             )
+            if form["parent_project_id"] is not None:
+                cursor.execute(
+                    "UPDATE projects SET parent_project_id = %s WHERE project_id = %s",
+                    (form["parent_project_id"], project_id),
+                )
 
         newly_unlocked = award_achievements(
             connection,
@@ -1343,18 +1609,24 @@ def create():
                         "You have reached the Free plan limit of five active projects. "
                         "Archive or delete a project before creating another one, or use a Trial/Premium plan."
                     ],
+                    can_nest=can_nest,
+                    parent_projects=parent_projects,
                 ),
                 409,
+            )
+        hierarchy_error = hierarchy_error_message(exc)
+        if hierarchy_error:
+            return (
+                render_template(
+                    "projects/create.html", form=form, errors=[hierarchy_error],
+                    can_nest=can_nest, parent_projects=parent_projects,
+                ),
+                400,
             )
         raise
 
     flash("Project created successfully.", "success")
-    for achievement in newly_unlocked:
-        flash(
-            f"Achievement unlocked: {achievement['name']} "
-            f"(+{achievement['points']} points).",
-            "success",
-        )
+    queue_achievement_notifications(newly_unlocked)
 
     # The shared project-list story will provide this page.
     return redirect("/projects")
@@ -1431,19 +1703,46 @@ def edit_project(project_id):
             abort(403)
 
         if request.method == "GET":
+            can_nest, parent_projects = hierarchy_form_options(
+                cursor, session["user_id"], project_id
+            )
             # Pre-fill the form with the project's existing details.
             form = {
                 "name": project["name"],
                 "description": project["description"] or "",
+                "parent_project_id": project.get("parent_project_id"),
             }
             return render_template(
                 "projects/edit.html",
                 project=project,
                 form=form,
                 errors=[],
+                can_nest=can_nest,
+                parent_projects=parent_projects,
             )
 
         form, errors = validate_project_form(request.form)
+        parent_was_submitted = "parent_project_id" in request.form
+        form["parent_project_id"] = (
+            parse_parent_project_id(request.form, errors)
+            if parent_was_submitted else project.get("parent_project_id")
+        )
+        can_nest, parent_projects = False, []
+        if parent_was_submitted:
+            can_nest, parent_projects = hierarchy_form_options(
+                cursor, session["user_id"], project_id
+            )
+            parent_changed = form["parent_project_id"] != project.get(
+                "parent_project_id"
+            )
+            if parent_changed:
+                validate_parent_choice(
+                    cursor,
+                    session["user_id"],
+                    form["parent_project_id"],
+                    can_nest,
+                    errors,
+                )
 
         # The Owner may keep this project's current name, but cannot use the
         # name of another project they own.
@@ -1480,27 +1779,40 @@ def edit_project(project_id):
                     project=project,
                     form=form,
                     errors=errors,
+                    can_nest=can_nest,
+                    parent_projects=parent_projects,
                 ),
                 400,
             )
 
         try:
-            cursor.execute(
-                """
-                UPDATE projects
-                SET name = %s,
-                    description = %s
-                WHERE project_id = %s
-                """,
-                (
-                    form["name"],
-                    form["description"] or None,
-                    project_id,
-                ),
-            )
+            if parent_was_submitted:
+                cursor.execute(
+                    """UPDATE projects
+                       SET name = %s, description = %s, parent_project_id = %s
+                       WHERE project_id = %s""",
+                    (form["name"], form["description"] or None,
+                     form["parent_project_id"], project_id),
+                )
+            else:
+                cursor.execute(
+                    """UPDATE projects SET name = %s, description = %s
+                       WHERE project_id = %s""",
+                    (form["name"], form["description"] or None, project_id),
+                )
             connection.commit()
-        except Exception:
+        except Exception as exc:
             connection.rollback()
+            hierarchy_error = hierarchy_error_message(exc)
+            if hierarchy_error:
+                return (
+                    render_template(
+                        "projects/edit.html", project=project, form=form,
+                        errors=[hierarchy_error], can_nest=can_nest,
+                        parent_projects=parent_projects,
+                    ),
+                    400,
+                )
             raise
 
     flash("Project details updated successfully.", "success")

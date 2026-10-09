@@ -57,6 +57,23 @@
   </div>
 </section>
 
+{% if has_active_access %}
+  <section class="streak-summary" aria-labelledby="streak-summary-title">
+    <div class="streak-summary-copy">
+      <span class="streak-summary-icon" aria-hidden="true">&#128293;</span>
+      <div>
+        <p class="achievement-eyebrow">Weekday consistency</p>
+        <h2 id="streak-summary-title">Your tracking streak</h2>
+        <p>Record at least one completed, valid entry each weekday. Weekends do not change your streak.</p>
+      </div>
+    </div>
+    <dl class="streak-summary-stats">
+      <div><dt>Current streak</dt><dd>{{ streaks.current }} <span>weekday{{ '' if streaks.current == 1 else 's' }}</span></dd></div>
+      <div><dt>Longest streak</dt><dd>{{ streaks.longest }} <span>weekday{{ '' if streaks.longest == 1 else 's' }}</span></dd></div>
+    </dl>
+  </section>
+{% endif %}
+
 {% if not has_active_access %}
   <section class="achievement-access-note{% if had_access %} achievement-access-note-expired{% endif %}">
     <span class="achievement-access-icon" aria-hidden="true">{% if had_access %}&#9203;{% else %}&#128274;{% endif %}</span>

@@ -1,6 +1,7 @@
 """Acceptance tests for CMP2-53 personal labels on Time Entries."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from werkzeug.datastructures import MultiDict
@@ -17,6 +18,17 @@ LABELS = [
 
 
 class LabelValidationTests(unittest.TestCase):
+    def test_labels_have_a_focused_non_conflicting_migration(self):
+        root = Path(__file__).resolve().parents[1]
+        migration = root / "sql" / "011_time_entry_labels.sql"
+        sql = migration.read_text(encoding="utf-8")
+
+        self.assertTrue(migration.exists())
+        self.assertIn("CREATE TABLE IF NOT EXISTS labels", sql)
+        self.assertIn("CREATE TABLE IF NOT EXISTS time_entry_labels", sql)
+        self.assertIn("subscription_tier_at", sql)
+        self.assertNotIn("parent_project_id", sql)
+
     def test_blank_name_is_rejected(self):
         name, errors = _label_name({"name": "   "})
 

@@ -51,6 +51,21 @@
           rows="4"
         >{{ form.get('description', '') if form else '' }}</textarea>
 
+        <label class="form-label mt-3" for="parent_project_id">
+          Parent project <span aria-label="optional">(optional)</span>
+        </label>
+        <select class="form-select" id="parent_project_id" name="parent_project_id" {% if not can_nest %}disabled{% endif %}>
+          <option value="">Top-level project</option>
+          {% for candidate in parent_projects %}
+            <option value="{{ candidate.project_id }}" {% if form.get('parent_project_id') == candidate.project_id %}selected{% endif %}>{{ candidate.name }}</option>
+          {% endfor %}
+        </select>
+        {% if not can_nest %}
+          <div class="form-text">An active Trial or Premium subscription is required to create a sub-project.</div>
+        {% else %}
+          <div class="form-text">Projects can be nested up to four levels deep.</div>
+        {% endif %}
+
         <div class="create-project-actions mt-4">
           <a class="btn btn-outline-secondary" href="{{ url_for('projects.project_list') }}">Cancel</a>
           <button class="btn btn-primary" type="submit">Create project</button>

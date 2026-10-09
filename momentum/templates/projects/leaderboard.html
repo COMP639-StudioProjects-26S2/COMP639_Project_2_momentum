@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} leaderboard | Momentum{% endblock %}
+
+{% block content %}
+  <nav class="project-breadcrumb mb-3" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.project_list') }}">My projects</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.project_id) }}">{{ project.name }}</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Leaderboard</li>
+    </ol>
+  </nav>
+
+  {% include "projects/_view_tabs.html" %}
+
+  <section class="leaderboard-hero">
+    <div>
+      <p class="leaderboard-eyebrow">Positive participation</p>
+      <h1>Project achievement leaderboard</h1>
+      <p>{{ project.name }} · achievements earned through this project</p>
+    </div>
+    <span class="badge role-{{ project_role|lower }}">{{ project_role|title }}</span>
+  </section>
+
+  <section class="leaderboard-rules" aria-labelledby="leaderboard-rules-heading">
+    <div aria-hidden="true">&#9432;</div>
+    <div>
+      <h2 id="leaderboard-rules-heading">How ranking works</h2>
+      <p>Members rank by eligible achievement points earned in this project—not hours worked. Ties are resolved by more achievements, then the earliest first project achievement, then username.</p>
+    </div>
+  </section>
+
+  <section class="leaderboard-panel" aria-labelledby="leaderboard-heading">
+    <div class="leaderboard-heading">
+      <div><p>Current members</p><h2 id="leaderboard-heading">Standings</h2></div>
+      <span>{{ leaderboard|length }} member{{ '' if leaderboard|length == 1 else 's' }}</span>
+    </div>
+
+    {% if leaderboard %}
+      <div class="leaderboard-table-wrap">
+        <table class="leaderboard-table">
+          <thead><tr><th scope="col">Rank</th><th scope="col">Member</th><th scope="col">Role</th><th scope="col" class="text-end">Achievements</th><th scope="col" class="text-end">Points</th></tr></thead>
+          <tbody>
+            {% for member in leaderboard %}
+              <tr{% if member.is_current_user %} class="leaderboard-current-user"{% endif %}>
+                <td><span class="leaderboard-rank leaderboard-rank-{{ member.rank if member.rank <= 3 else 'other' }}">{% if member.rank == 1 %}&#9733;{% else %}{{ member.rank }}{% endif %}</span></td>
+                <td><strong>{{ member.display_name }}</strong><span>@{{ member.username }}{% if member.is_current_user %} · You{% endif %}</span></td>
+                <td><span class="badge role-{{ member.role }}">{{ member.role|title }}</span></td>
+                <td class="text-end">{{ member.achievement_count }}</td>
+                <td class="leaderboard-points text-end">{{ member.points }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="leaderboard-empty" role="status"><h3>No members to rank</h3><p>This leaderboard will populate when the project has members.</p></div>
+    {% endif %}
+  </section>
+{% endblock %}

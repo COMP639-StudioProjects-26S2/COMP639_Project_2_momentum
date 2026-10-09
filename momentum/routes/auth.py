@@ -128,9 +128,20 @@ def login():
             """
             SELECT u.user_id, u.username, u.password_hash, u.timezone,
                    u.profile_image_path, subscription_tier_at(u.user_id),
-                   us.trial_ends_at, us.period_ends_at
+                   us.trial_ends_at, us.period_ends_at,
+                   latest_achievement.name, latest_achievement.icon_path
             FROM users u
             LEFT JOIN user_subscriptions us ON us.user_id = u.user_id
+            LEFT JOIN LATERAL (
+                SELECT ad.name, ad.icon_path
+                FROM user_achievements AS ua
+                INNER JOIN achievement_definitions AS ad
+                  ON ad.achievement_id = ua.achievement_id
+                WHERE ua.user_id = u.user_id
+                  AND ua.unlocked_at IS NOT NULL
+                ORDER BY ua.unlocked_at DESC, ad.achievement_id DESC
+                LIMIT 1
+            ) AS latest_achievement ON TRUE
             WHERE u.username = %s
             """,
             (username,),
@@ -151,6 +162,11 @@ def login():
         else:
             expires_at = None
         store_subscription_session(status, expires_at)
+        if len(user) > 9 and user[8] and user[9]:
+            session["recent_achievement"] = {
+                "name": user[8],
+                "icon_path": user[9],
+            }
         flash("Successfully logged in!", "success")
         return redirect(url_for("projects.project_list"))
 

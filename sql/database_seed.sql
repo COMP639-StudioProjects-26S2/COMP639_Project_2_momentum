@@ -207,8 +207,9 @@ ON CONFLICT (source_project_id, project_id, user_id) DO UPDATE
 SET role = EXCLUDED.role,
     share_subprojects = EXCLUDED.share_subprojects;
 
--- Stable subscription examples for access-control demonstrations:
--- user 1 = Premium, user 2 = active Trial, user 3 = expired Trial/effective Free.
+-- Stable subscription examples for access-control demonstrations. User 3 is
+-- initially active so historical Premium-feature records can be created; the
+-- account is expired only after those records have been seeded below.
 DO $$
 BEGIN
     PERFORM complete_simulated_subscription_purchase(
@@ -222,8 +223,8 @@ INSERT INTO user_subscriptions
     (user_id, status, trial_used, trial_started_at, trial_ends_at)
 VALUES
     (3, 'trial', TRUE,
-     CURRENT_TIMESTAMP - INTERVAL '2 months',
-     CURRENT_TIMESTAMP - INTERVAL '1 month');
+     CURRENT_TIMESTAMP - INTERVAL '20 days',
+     CURRENT_TIMESTAMP + INTERVAL '10 days');
 
 -- A compact hierarchy owned by entitled users. It provides useful paths for
 -- project selection, reports, and export demonstrations without changing the
@@ -248,7 +249,10 @@ VALUES
      CURRENT_DATE - 2, 'pending'),
     (1, 1, 1, 'Publish completed planning notes',
      'Finalise and publish the agreed planning notes for the project team.',
-     CURRENT_DATE - 1, 'in_progress');
+     CURRENT_DATE - 1, 'in_progress'),
+    (5, 3, 3, 'Classify archived research sources',
+     'Review and classify the remaining research sources for future reporting.',
+     CURRENT_DATE + 5, 'pending');
 
 -- Reuse one valid historical entry to demonstrate a completed timed task. The
 -- session and generated Time Entry describe the same member and interval.
@@ -291,7 +295,9 @@ VALUES
     (1, 'Reviews completed', 'reviews',
      'Number of review items completed during a work session.'),
     (2, 'Survey responses processed', 'responses',
-     'Number of participant responses processed during analysis.');
+     'Number of participant responses processed during analysis.'),
+    (3, 'Sources classified', 'sources',
+     'Number of research sources classified during a work session.');
 
 WITH ranked_entries AS (
     SELECT time_entry_id,
@@ -335,6 +341,20 @@ WHERE ranked.sequence <= 8
   AND metric.user_id = 2
   AND metric.name = 'Survey responses processed';
 
+WITH ranked_entries AS (
+    SELECT time_entry_id,
+           ROW_NUMBER() OVER (ORDER BY start_timestamp DESC, time_entry_id DESC) AS sequence
+    FROM time_entries
+    WHERE user_id = 3
+)
+INSERT INTO time_entry_metric_values (time_entry_id, metric_id, value)
+SELECT ranked.time_entry_id, metric.metric_id, 12 + ranked.sequence * 2
+FROM ranked_entries AS ranked
+CROSS JOIN metric_definitions AS metric
+WHERE ranked.sequence <= 8
+  AND metric.user_id = 3
+  AND metric.name = 'Sources classified';
+
 INSERT INTO todo_task_metric_targets
     (task_id, metric_id, target_value, estimate_user_id, history_mode)
 SELECT task.task_id, metric.metric_id, 120, 1, 'latest_10'
@@ -344,6 +364,15 @@ WHERE task.title = 'Prepare Sprint demonstration'
   AND metric.user_id = 1
   AND metric.name = 'Pages written';
 
+INSERT INTO todo_task_metric_targets
+    (task_id, metric_id, target_value, estimate_user_id, history_mode)
+SELECT task.task_id, metric.metric_id, 60, 3, 'latest_10'
+FROM todo_tasks AS task
+CROSS JOIN metric_definitions AS metric
+WHERE task.title = 'Classify archived research sources'
+  AND metric.user_id = 3
+  AND metric.name = 'Sources classified';
+
 -- Labels demonstrate personal classification and multiple-label assignment.
 INSERT INTO labels (user_id, name)
 VALUES
@@ -351,7 +380,9 @@ VALUES
     (1, 'Client work'),
     (1, 'Administration'),
     (2, 'Research'),
-    (2, 'Follow-up');
+    (2, 'Follow-up'),
+    (3, 'Classification'),
+    (3, 'Archive review');
 
 WITH ranked_entries AS (
     SELECT time_entry_id,
@@ -390,6 +421,24 @@ JOIN selected_labels AS label
   END
 WHERE ranked.sequence <= 8;
 
+WITH ranked_entries AS (
+    SELECT time_entry_id,
+           ROW_NUMBER() OVER (ORDER BY start_timestamp DESC, time_entry_id DESC) AS sequence
+    FROM time_entries
+    WHERE user_id = 3
+), selected_labels AS (
+    SELECT label_id, name FROM labels WHERE user_id = 3
+)
+INSERT INTO time_entry_labels (time_entry_id, label_id)
+SELECT ranked.time_entry_id, label.label_id
+FROM ranked_entries AS ranked
+JOIN selected_labels AS label
+  ON label.name = CASE ranked.sequence % 2
+      WHEN 0 THEN 'Classification'
+      ELSE 'Archive review'
+  END
+WHERE ranked.sequence <= 6;
+
 -- A few entries intentionally carry two labels to demonstrate multi-select.
 WITH ranked_entries AS (
     SELECT time_entry_id,
@@ -405,6 +454,19 @@ WHERE ranked.sequence <= 4
   AND label.user_id = 1
   AND label.name = 'Deep work'
 ON CONFLICT (time_entry_id, label_id) DO NOTHING;
+
+-- Expire user 3 only after its historical task, Metric, target, and Label data
+-- has been created. The guard normally makes trial dates immutable; disabling
+-- it inside this controlled seed transaction creates the deliberate expiry
+-- fixture without weakening the production rule.
+ALTER TABLE user_subscriptions
+    DISABLE TRIGGER user_subscriptions_guard_trial;
+UPDATE user_subscriptions
+SET trial_started_at = CURRENT_TIMESTAMP - INTERVAL '32 days',
+    trial_ends_at = CURRENT_TIMESTAMP - INTERVAL '1 day'
+WHERE user_id = 3 AND status = 'trial';
+ALTER TABLE user_subscriptions
+    ENABLE TRIGGER user_subscriptions_guard_trial;
 
 DO $$
 DECLARE
@@ -446,9 +508,9 @@ BEGIN
        OR shared_total <> 50 OR membership_total <> 250 OR entry_total <> 1500
        OR shared_owner_total <> 50 OR shared_non_owner_total <> 50
        OR active_subscription_total <> 2 OR expired_trial_total <> 1
-       OR task_total <> 4 OR completed_task_total <> 1
-       OR metric_total <> 3 OR metric_value_total <> 26
-       OR label_total <> 5 OR labelled_entry_total <> 20
+       OR task_total <> 5 OR completed_task_total <> 1
+       OR metric_total <> 4 OR metric_value_total <> 34
+       OR label_total <> 7 OR labelled_entry_total <> 26
        OR nested_project_total <> 3 OR grant_total <> 100 THEN
         RAISE EXCEPTION
             'Seed verification failed: users %, projects %, individual %, shared %, memberships %, entries %, shared owners %, shared non-owners %, active subscriptions %, expired trials %, tasks %, completed tasks %, metrics %, metric values %, labels %, labelled entries %, nested projects %, grants %',
@@ -466,4 +528,4 @@ COMMIT;
 -- Expected: 50 users | 150 projects (100 individual + 50 shared)
 --           250 memberships | 1,500 time entries | 100 direct grants
 --           2 active paid/trial accounts | 1 expired trial
---           4 tasks | 3 Metrics | 26 Metric values | 5 Labels
+--           5 tasks | 4 Metrics | 34 Metric values | 7 Labels

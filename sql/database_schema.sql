@@ -59,8 +59,8 @@ CREATE INDEX IF NOT EXISTS projects_parent_project_id_index
 
 -- Return a hierarchy label without disclosing ancestors the actor cannot access.
 CREATE OR REPLACE FUNCTION accessible_project_path(
-    target_project_id BIGINT,
-    actor_user_id BIGINT
+    p_project_id BIGINT,
+    p_user_id BIGINT
 ) RETURNS TEXT
 LANGUAGE sql
 STABLE
@@ -68,7 +68,7 @@ AS $$
     WITH RECURSIVE ancestors AS (
         SELECT p.project_id, p.name, p.parent_project_id, 0 AS distance
         FROM projects AS p
-        WHERE p.project_id = target_project_id
+        WHERE p.project_id = p_project_id
         UNION ALL
         SELECT p.project_id, p.name, p.parent_project_id, a.distance + 1
         FROM projects AS p
@@ -78,7 +78,7 @@ AS $$
     FROM ancestors AS a
     WHERE EXISTS (
         SELECT 1 FROM project_members AS pm
-        WHERE pm.project_id = a.project_id AND pm.user_id = actor_user_id
+        WHERE pm.project_id = a.project_id AND pm.user_id = p_user_id
     );
 $$;
 CREATE UNIQUE INDEX IF NOT EXISTS project_members_one_owner ON project_members (project_id) WHERE role = 'owner';

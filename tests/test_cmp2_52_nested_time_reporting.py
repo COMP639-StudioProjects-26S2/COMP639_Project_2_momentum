@@ -67,7 +67,7 @@ class NestedTimeReportingTests(unittest.TestCase):
         sql = (ROOT / "sql" / "009_nested_project_time_reporting.sql").read_text(encoding="utf-8")
         self.assertIn("accessible_project_path", sql)
         self.assertIn("WITH RECURSIVE ancestors", sql)
-        self.assertIn("pm.user_id = actor_user_id", sql)
+        self.assertIn("pm.user_id = p_user_id", sql)
         self.assertIn("string_agg", sql)
 
 

@@ -468,7 +468,7 @@ def project_time_summary():
             """
             SELECT
                 p.project_id,
-                COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name),
+                COALESCE(accessible_project_path(p.project_id, %s), p.name),
                 COALESCE(
                     SUM(
                         EXTRACT(
@@ -490,7 +490,7 @@ def project_time_summary():
             GROUP BY p.project_id, p.name
             ORDER BY LOWER(p.name), p.project_id
             """,
-            (user_id, user_id),
+            (user_id, user_id, user_id),
         )
         rows = cursor.fetchall()
 

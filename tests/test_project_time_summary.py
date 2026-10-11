@@ -90,7 +90,19 @@ class ProjectTimeSummaryTests(unittest.TestCase):
             normalised_query,
         )
 
-        self.assertEqual(parameters, (7, 7))
+        # Use the authenticated user as a query parameter for the hierarchy
+        # label. Referencing pm.user_id in this aggregate SELECT would require
+        # it in GROUP BY and causes PostgreSQL to reject the summary query.
+        self.assertIn(
+            "accessible_project_path(p.project_id, %s)",
+            normalised_query,
+        )
+        self.assertNotIn(
+            "accessible_project_path(p.project_id, pm.user_id)",
+            normalised_query,
+        )
+
+        self.assertEqual(parameters, (7, 7, 7))
 
 
 if __name__ == "__main__":

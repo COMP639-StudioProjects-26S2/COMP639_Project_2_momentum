@@ -2,88 +2,168 @@
 
 {% block title %}My projects | Momentum{% endblock %}
 
+{% macro role_badge(role) %}
+  {% if role|lower == "owner" %}
+    <span class="badge role-owner">Owner</span>
+  {% elif role|lower == "collaborator" %}
+    <span class="badge role-collaborator">Collaborator</span>
+  {% else %}
+    <span class="badge role-viewer">Viewer</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro project_menu(project) %}
+  <div class="dropdown">
+    <button class="btn project-more-button" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions for {{ project.name }}">•••</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item dropdown-item-single" href="{{ project.members_url }}">View members</a></li>
+      {% if project.role|lower == "owner" and not project.is_archived %}
+        <li><a class="dropdown-item dropdown-item-single" href="{{ project.add_member_url }}">Add collaborator or viewer</a></li>
+      {% endif %}
+    </ul>
+  </div>
+{% endmacro %}
+
+{% macro project_identity(project, size="large") %}
+  <div class="project-identity project-identity-{{ size }}{% if project.cover_image_path %} has-cover{% endif %}"{% if not project.cover_image_path %} aria-label="No cover image"{% endif %}>
+    {% if project.cover_image_path %}
+      <img src="{{ url_for('projects.project_cover_image', project_id=project.project_id) }}" alt="">
+    {% else %}
+      <span aria-hidden="true">{{ project.name[:1]|upper }}</span>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro nested_project_card(project, parent_name, level=1) %}
+  <div class="project-nested-item" style="--project-depth: {{ level }}">
+    <div class="project-child-card">
+      <div class="project-child-card-top">
+        {{ project_identity(project, "small") }}
+        {{ project_menu(project) }}
+      </div>
+      <span class="project-type-badge project-type-child">{% if level == 1 %}Sub-project{% else %}Nested project{% endif %}</span>
+      <h4>{{ project.name }}</h4>
+      <p>Part of {{ parent_name }}</p>
+      {% if project.children %}
+        <span class="nested-project-count">{{ project.children|length }} nested project{% if project.children|length != 1 %}s{% endif %}</span>
+      {% endif %}
+      <div class="project-child-card-footer">
+        {{ role_badge(project.role) }}
+        <a href="{{ project.details_url }}" aria-label="Open {{ project.name }} details and time tracker">Open <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+    {% if project.children %}
+      <details class="nested-projects">
+        <summary>
+          <span class="nested-projects-show">Show</span><span class="nested-projects-hide">Hide</span>
+          {{ project.children|length }} nested project{% if project.children|length != 1 %}s{% endif %}
+        </summary>
+        <div class="nested-project-grid">
+          {% for child in project.children %}
+            {{ nested_project_card(child, project.name, level + 1) }}
+          {% endfor %}
+        </div>
+      </details>
+    {% endif %}
+  </div>
+{% endmacro %}
+
 {% block content %}
-<header class="time-page-hero d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-4 mb-4">
+<header class="project-collection-hero workspace-hero workspace-hero-projects mb-4">
   <div>
     <p class="time-page-eyebrow mb-2">Project workspace</p>
-    <h1 class="mb-2">My projects</h1>
-    <p class="text-muted mb-0">Choose a project to view its details and track your time.</p>
+    <h1>My project collection</h1>
+    <p>See your main projects and every related sub-project at a glance.</p>
   </div>
-
-  <!-- SCRUM-41: Logged-in users can create a project from their project list. -->
-  <a class="btn btn-primary" href="{{ url_for('projects.create') }}">
-    Create project
-  </a>
+  <div class="project-hero-actions workspace-hero-actions">
+    <span class="project-total"><strong>{{ projects|length }}</strong> total project{% if projects|length != 1 %}s{% endif %}</span>
+    <a class="btn btn-primary" href="{{ url_for('projects.create') }}">Create project</a>
+  </div>
 </header>
 
-  {% if projects %}
-    {% for group in project_groups %}
-      {% if group.projects %}
-        <section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="{{ group.heading|lower|replace(' ', '-') }}">
-          <div class="project-group-heading">
-            <div>
-              <p class="project-group-eyebrow mb-1">Project collection</p>
-              <h2 id="{{ group.heading|lower|replace(' ', '-') }}" class="h4 mb-0">{{ group.heading }}</h2>
-            </div>
-            <span class="time-entry-count">{{ group.projects|length }} project{% if group.projects|length != 1 %}s{% endif %}</span>
+{% if projects %}
+  {% for group in project_groups %}
+    {% if group.projects %}
+      <section class="project-collection-section mb-4" aria-labelledby="{{ group.heading|lower|replace(' ', '-') }}">
+        <div class="project-group-heading">
+          <div>
+            <p class="project-group-eyebrow mb-1">Project collection</p>
+            <h2 id="{{ group.heading|lower|replace(' ', '-') }}" class="h4 mb-0">{{ group.heading }}</h2>
           </div>
-          <div class="row g-4">
-            {% for project in group.projects %}
-              <div class="col-12 col-md-6 col-xl-4">
-                <article class="card h-100 shadow-sm">
-                  {% if project.cover_image_path %}
-                    <img
-                      class="card-img-top project-cover project-cover-card"
-                      src="{{ url_for('projects.project_cover_image', project_id=project.project_id) }}"
-                      alt="Cover image for {{ project.name }}"
-                    >
-                  {% else %}
-                    <div class="project-cover-placeholder project-cover-card" aria-label="No cover image">
-                      No cover image
-                    </div>
-                  {% endif %}
-                  <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                      <h3 class="card-title h5">{{ project.name }}</h3>
-                      {% if project.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
-                    </div>
-                    <p class="card-text">
-                      Your role:
-                      {% if project.role|lower == "owner" %}
-                        <span class="badge role-owner">Owner</span>
-                      {% elif project.role|lower == "collaborator" %}
-                        <span class="badge role-collaborator">Collaborator</span>
-                      {% else %}
-                        <span class="badge role-viewer">Viewer</span>
-                      {% endif %}
-                    </p>
-                    <a
-                      class="btn btn-primary mt-auto mb-2"
-                      href="{{ project.details_url }}"
-                      aria-label="Open {{ project.name }} details and time tracker"
-                    >Open project</a>
-                    <a class="btn btn-outline-primary" href="{{ project.members_url }}">
-                      View members
-                    </a>
-                    {% if project.role|lower == "owner" and not project.is_archived %}
-                      <a class="btn btn-outline-primary mt-2" href="{{ project.add_member_url }}">
-                        Add collaborator or viewer
-                      </a>
-                    {% endif %}
+          <span class="time-entry-count">{{ group.count }} project{% if group.count != 1 %}s{% endif %}</span>
+        </div>
+
+        {% set families = group.projects|selectattr('children')|list %}
+        {% set standalone_projects = group.projects|rejectattr('children')|list %}
+
+        {% if families %}
+          <div class="project-board-heading">
+            <div><span aria-hidden="true">◆</span><h3>Project families</h3></div>
+            <p>Parent projects and their connected work</p>
+          </div>
+          <div class="project-family-list">
+            {% for project in families %}
+              <article class="project-family-board">
+                <div class="project-family-parent">
+                  {{ project_identity(project) }}
+                  <div class="project-label-line">
+                    <span class="project-type-badge">Parent project</span>
+                    {% if project.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
                   </div>
-                </article>
-              </div>
+                  <h3>{{ project.name }}</h3>
+                  <div class="project-parent-meta">{{ role_badge(project.role) }}<span>{{ project.children|length }} sub-project{% if project.children|length != 1 %}s{% endif %}</span></div>
+                  <div class="project-feature-actions">
+                    <a class="btn btn-light" href="{{ project.details_url }}" aria-label="Open {{ project.name }} details and time tracker">Open parent</a>
+                    {{ project_menu(project) }}
+                  </div>
+                </div>
+                <div class="project-family-children">
+                  <div class="project-family-children-heading">
+                    <div><span class="project-children-dot" aria-hidden="true"></span><strong>Sub-projects</strong></div>
+                    <span>{{ project.children|length }} total</span>
+                  </div>
+                  <div class="project-child-card-grid">
+                    {% for child in project.children %}
+                      {{ nested_project_card(child, project.name) }}
+                    {% endfor %}
+                  </div>
+                </div>
+              </article>
             {% endfor %}
           </div>
-        </section>
-      {% endif %}
-    {% endfor %}
-  {% else %}
-    <section class="app-panel text-center" role="status" aria-labelledby="empty-projects-heading">
-      <h2 id="empty-projects-heading" class="h4">No projects to show</h2>
-      <p class="text-muted mb-0">
-        You do not currently own, collaborate on, or view any projects.
-      </p>
-    </section>
-  {% endif %}
+        {% endif %}
+
+        {% if standalone_projects %}
+          <div class="project-board-heading{% if families %} project-board-heading-spaced{% endif %}">
+            <div><span aria-hidden="true">●</span><h3>Standalone projects</h3></div>
+            <p>Independent projects without sub-projects</p>
+          </div>
+          <div class="standalone-project-grid">
+            {% for project in standalone_projects %}
+              <article class="standalone-project-card">
+                <div class="standalone-project-top">
+                  {{ project_identity(project, "small") }}
+                  {{ project_menu(project) }}
+                </div>
+                <span class="project-type-badge project-type-standalone">Standalone</span>
+                <h3>{{ project.name }}</h3>
+                <div class="standalone-project-footer">
+                  {{ role_badge(project.role) }}
+                  <a class="btn btn-primary" href="{{ project.details_url }}" aria-label="Open {{ project.name }} details and time tracker">Open project</a>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endfor %}
+{% else %}
+  <section class="app-panel project-empty-state text-center" role="status" aria-labelledby="empty-projects-heading">
+    <div class="project-empty-icon" aria-hidden="true">+</div>
+    <h2 id="empty-projects-heading" class="h4">No projects to show</h2>
+    <p class="text-muted">You do not currently own, collaborate on, or view any projects.</p>
+    <a class="btn btn-primary" href="{{ url_for('projects.create') }}">Create project</a>
+  </section>
+{% endif %}
 {% endblock %}

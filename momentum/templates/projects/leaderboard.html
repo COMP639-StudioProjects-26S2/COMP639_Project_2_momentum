@@ -17,7 +17,7 @@
     <div>
       <p class="leaderboard-eyebrow">Positive participation</p>
       <h1>Project achievement leaderboard</h1>
-      <p>{{ project.name }} · achievements earned through this project</p>
+      <p>{{ project.name }} · total achievement points for current members</p>
     </div>
     <span class="badge role-{{ project_role|lower }}">{{ project_role|title }}</span>
   </section>
@@ -26,7 +26,7 @@
     <div aria-hidden="true">&#9432;</div>
     <div>
       <h2 id="leaderboard-rules-heading">How ranking works</h2>
-      <p>Members rank by eligible achievement points earned in this project—not hours worked. Ties are resolved by more achievements, then the earliest first project achievement, then username.</p>
+      <p>Members rank by all eligible achievement points they have earned—not hours worked. Ties are resolved by more achievements, then the earliest earned achievement, then username.</p>
     </div>
   </section>
 

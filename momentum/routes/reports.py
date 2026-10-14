@@ -26,6 +26,10 @@ from ..db import (
     validate_export_request,
     verify_user_projects,
 )
+from ..project_hierarchy import (
+    expand_accessible_project_ids,
+    include_subprojects_requested,
+)
 
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
@@ -101,6 +105,7 @@ def custom_reporting():
         "group_by": request.form.getlist("group_by"),
         "export_format": request.form.get("export_format", "csv"),
         "label_ids": request.form.getlist("label_ids"),
+        "include_subprojects": include_subprojects_requested(request.form),
     }
 
     if request.method == "GET":
@@ -122,8 +127,11 @@ def custom_reporting():
                 export_fields=CUSTOM_EXPORT_FIELDS,
             ), 400
 
+        report_projects = selected_projects
+        if form_values["include_subprojects"]:
+            report_projects = expand_accessible_project_ids(user_id, selected_projects)
         entries = get_custom_export_data(
-            user_id, selected_projects, start_date, end_date, form_values["label_ids"]
+            user_id, report_projects, start_date, end_date, form_values["label_ids"]
         )
         if form_values["summarisation"] == "daily":
             output_fields, output_rows = summarise_custom_export_data(
@@ -155,7 +163,7 @@ def custom_reporting():
                 end_date,
                 form_values["summarisation"],
                 form_values["group_by"],
-                selected_projects,
+                report_projects,
             )
 
         return custom_csv_response(output_rows, output_fields, start_date, end_date)
@@ -178,7 +186,9 @@ def get_custom_exportable_projects(user_id):
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name, p.archived_at IS NOT NULL AS is_archived,
+            SELECT p.project_id,
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name),
+                   p.archived_at IS NOT NULL AS is_archived,
                    COALESCE(
                        (
                            SELECT jsonb_agg(
@@ -293,7 +303,7 @@ def get_custom_export_data(user_id, project_ids, start_date, end_date, label_ids
         cursor.execute(
             """
             SELECT
-                p.name,
+                COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
                 u.username,
                 to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
                 to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS'),
@@ -479,6 +489,7 @@ def export_timesheet():
         "start_date": request.form.get("start_date", ""),
         "end_date": request.form.get("end_date", ""),
         "project_ids": request.form.getlist("project_ids"),
+        "include_subprojects": include_subprojects_requested(request.form),
     }
 
     if request.method == "POST":
@@ -508,8 +519,11 @@ def export_timesheet():
             flash(validation_error, "danger")
             return redirect(url_for("reports.export_timesheet"))
 
+        report_project_ids = project_ids
+        if form_values["include_subprojects"]:
+            report_project_ids = expand_accessible_project_ids(user_id, project_ids)
         try:
-            entries = get_csv_export_data(user_id, start_date, end_date, project_ids)
+            entries = get_csv_export_data(user_id, start_date, end_date, report_project_ids)
         except psycopg2.Error as error:
             flash(export_error_message(error), "danger")
             return redirect(url_for("reports.export_timesheet"))
@@ -634,7 +648,9 @@ def visual_overview():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT t.start_timestamp, t.end_timestamp, p.name AS project_name
+            SELECT t.start_timestamp, t.end_timestamp,
+                   COALESCE(accessible_project_path(p.project_id, t.user_id), p.name)
+                       AS project_name
             FROM time_entries t
             JOIN projects p ON t.project_id = p.project_id
             WHERE t.user_id = %s

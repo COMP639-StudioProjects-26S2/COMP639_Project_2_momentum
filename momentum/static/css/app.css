@@ -4658,6 +4658,43 @@ input {
   font-size: 0.88rem;
 }
 
+/* Hierarchy-aware project labels in reporting controls and previews. */
+.report-project-path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  line-height: 1.35;
+}
+
+.report-project-path-level {
+  display: inline-block;
+}
+
+.report-project-path-parent {
+  color: var(--momentum-muted);
+  font-size: 0.88em;
+}
+
+.report-project-path-current {
+  color: var(--momentum-navy);
+  font-weight: 700;
+}
+
+.report-project-path-separator {
+  color: #8ca1b5;
+  font-size: 1.1em;
+  font-weight: 700;
+}
+
+.report-project-path-compact {
+  gap: 0.24rem;
+}
+
+.report-project-path-compact .report-project-path-parent {
+  font-size: 0.84em;
+}
+
 @media (max-width: 767.98px) {
   .metric-estimate-fields,
   .metric-history-range-options,

@@ -13,8 +13,21 @@ for local development.
 
    ```text
    sql/database_schema.sql
+   sql/003_premium_feature.sql
+   sql/005_todo_list.sql
+   sql/006_metrics.sql
+   sql/007_nested_project_hierarchies.sql
+   sql/008_share_nested_projects.sql
+   sql/009_nested_project_time_reporting.sql
+   sql/010_project_membership_revocations.sql
+   sql/011_time_entry_labels.sql
    sql/database_seed.sql
+   sql/004_gamification.sql
    ```
+
+   Migrations `001` and `002` are already represented in the comprehensive
+   schema. Gamification runs after the seed because its demonstration awards
+   refer to the seeded users and time entries.
 
 `database_seed.sql` deliberately removes and recreates all Momentum data. It
 is safe only for a disposable development database.
@@ -35,7 +48,9 @@ SELECT
 
 Expected results: 50 users, 150 projects, 250 memberships, and 1,500 time
 entries. The 100 individual projects have an owner only; the 50 shared projects
-each have an owner, collaborator, and viewer.
+each have an owner, collaborator, and viewer. The seed also provides active
+Premium and Trial accounts, an expired Trial, To-do examples, Metric history,
+task estimates, nested project paths, and personal time-entry Labels.
 
 ## Feature migrations
 

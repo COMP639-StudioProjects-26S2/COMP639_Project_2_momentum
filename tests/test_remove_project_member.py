@@ -121,6 +121,33 @@ class RemoveProjectMemberTests(unittest.TestCase):
         self.assertNotIn("DELETE FROM time_entries", sql)
         self.assertNotIn("DELETE FROM users", sql)
 
+    def test_self_leave_revokes_inherited_access_and_records_opt_out(self):
+        self.log_in(user_id=3, username="riley")
+        connection, cursor = self.connection()
+        cursor.fetchone.side_effect = [("viewer",), ("riley", "viewer")]
+
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
+            response = self.client.post(
+                f"/projects/{self.project_id}/members/3/remove"
+            )
+
+        self.assertEqual(response.status_code, 302)
+        calls = cursor.execute.call_args_list
+        opt_out = next(call for call in calls if "project_member_opt_outs" in call.args[0])
+        grant_delete = next(
+            call for call in calls
+            if "DELETE FROM project_member_grants" in call.args[0]
+        )
+        membership_delete = next(
+            call for call in calls
+            if "DELETE FROM project_members" in call.args[0]
+        )
+        self.assertEqual(opt_out.args[1], (self.project_id, 3))
+        self.assertEqual(grant_delete.args[1], (self.project_id, 3))
+        self.assertEqual(membership_delete.args[1], (self.project_id, 3))
+        self.assertNotIn("source_project_id", grant_delete.args[0])
+        connection.commit.assert_called_once()
+
     def test_ac5_cancel_is_client_side_and_sends_no_removal_request(self):
         # Flask never receives a POST when window.confirm() returns false.
         # This test verifies merely loading the member page performs no write.

@@ -46,6 +46,11 @@ def remove_member(project_id, member_id):
             flash("The project owner cannot be removed.", "warning")
             return redirect(url_for("projects.project_members", project_id=project_id))
 
+        # A user may have both direct and inherited grants for a nested project.
+        # Removing only the direct grant leaves the effective membership alive.
+        # Remove the materialised membership, record a durable project-level
+        # revocation, then remove every grant targeting this project. Historical
+        # time entries deliberately remain untouched.
         cursor.execute(
             """
             WITH removed_grants AS (
@@ -70,6 +75,21 @@ def remove_member(project_id, member_id):
                 project_id,
                 member_id,
             ),
+        )
+        cursor.execute(
+            """
+            INSERT INTO project_member_opt_outs (project_id, user_id)
+            VALUES (%s, %s)
+            ON CONFLICT (project_id, user_id) DO NOTHING
+            """,
+            (project_id, member_id),
+        )
+        cursor.execute(
+            """
+            DELETE FROM project_member_grants
+            WHERE project_id = %s AND user_id = %s
+            """,
+            (project_id, member_id),
         )
     connection.commit()
 

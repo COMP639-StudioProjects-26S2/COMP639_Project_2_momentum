@@ -13,7 +13,7 @@
 
   <section class="app-panel app-panel-wide my-4">
     <h1 class="h2">Export project entries</h1>
-    <p class="text-muted mb-4">Download matching time entries for <strong>{{ project.name }}</strong> as a CSV file.</p>
+    <p class="text-muted mb-4">Download matching time entries for <strong>{{ project.project_path or project.name }}</strong> as a CSV file.</p>
 
     {% if errors %}
       <div class="alert alert-danger" role="alert">

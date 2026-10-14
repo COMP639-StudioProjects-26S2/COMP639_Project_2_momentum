@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "reports/_project_path.html" import project_path %}
 
 {% block title %}Export my timesheet | Momentum{% endblock %}
 
@@ -100,6 +101,7 @@
           </div>
 
           {% if preview_entries %}
+            <p class="text-muted small mb-3">Project levels run from the top-level project to the selected project.</p>
             <div class="table-responsive">
               <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
@@ -107,6 +109,9 @@
                     <th scope="col">Start</th>
                     <th scope="col">End</th>
                     <th scope="col">Project</th>
+                    <th scope="col">Level 2</th>
+                    <th scope="col">Level 3</th>
+                    <th scope="col">Level 4</th>
                     <th scope="col">Activity</th>
                     <th scope="col">Description</th>
                     <th scope="col" class="text-end">Hours</th>
@@ -117,7 +122,7 @@
                     <tr>
                       <td class="text-nowrap">{{ entry.start_timestamp }}</td>
                       <td class="text-nowrap">{{ entry.end_timestamp }}</td>
-                      <td>{{ entry.project_name }}</td>
+                      {% for level in entry.project_hierarchy %}<td>{{ level or "—" }}</td>{% endfor %}
                       <td>{{ entry.activity }}</td>
                       <td>{{ entry.description or "—" }}</td>
                       <td class="text-end fw-semibold">{{ entry.duration }}</td>

@@ -56,6 +56,31 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS parent_project_id BIGINT
     REFERENCES projects(project_id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS projects_parent_project_id_index
     ON projects (parent_project_id);
+
+-- Return a hierarchy label without disclosing ancestors the actor cannot access.
+CREATE OR REPLACE FUNCTION accessible_project_path(
+    p_project_id BIGINT,
+    p_user_id BIGINT
+) RETURNS TEXT
+LANGUAGE sql
+STABLE
+AS $$
+    WITH RECURSIVE ancestors AS (
+        SELECT p.project_id, p.name, p.parent_project_id, 0 AS distance
+        FROM projects AS p
+        WHERE p.project_id = p_project_id
+        UNION ALL
+        SELECT p.project_id, p.name, p.parent_project_id, a.distance + 1
+        FROM projects AS p
+        INNER JOIN ancestors AS a ON p.project_id = a.parent_project_id
+    )
+    SELECT string_agg(a.name, ' / ' ORDER BY a.distance DESC)
+    FROM ancestors AS a
+    WHERE EXISTS (
+        SELECT 1 FROM project_members AS pm
+        WHERE pm.project_id = a.project_id AND pm.user_id = p_user_id
+    );
+$$;
 CREATE UNIQUE INDEX IF NOT EXISTS project_members_one_owner ON project_members (project_id) WHERE role = 'owner';
 CREATE INDEX IF NOT EXISTS project_members_user_id_index ON project_members (user_id);
 
@@ -74,6 +99,30 @@ CREATE TABLE IF NOT EXISTS project_member_grants (
 );
 CREATE INDEX IF NOT EXISTS project_member_grants_effective_index
     ON project_member_grants (project_id, user_id);
+
+CREATE TABLE IF NOT EXISTS project_member_opt_outs (
+    project_id BIGINT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (project_id, user_id)
+);
+
+CREATE OR REPLACE FUNCTION prevent_opted_out_project_grant()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM project_member_opt_outs
+        WHERE project_id = NEW.project_id AND user_id = NEW.user_id
+    ) THEN
+        RETURN NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS project_member_grants_respect_opt_out ON project_member_grants;
+CREATE TRIGGER project_member_grants_respect_opt_out
+BEFORE INSERT OR UPDATE ON project_member_grants
+FOR EACH ROW EXECUTE FUNCTION prevent_opted_out_project_grant();
 
 CREATE TABLE IF NOT EXISTS time_entries (
     time_entry_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

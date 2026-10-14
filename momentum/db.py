@@ -77,7 +77,8 @@ def get_exportable_projects(user_id):
     connection = get_db()
     with connection.cursor() as cursor:
         cursor.execute("""
-            SELECT p.project_id, p.name 
+            SELECT p.project_id,
+                   COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
             FROM projects p
             JOIN project_members pm ON p.project_id = pm.project_id
             WHERE pm.user_id = %s AND pm.role IN ('owner', 'collaborator')
@@ -118,7 +119,7 @@ def get_csv_export_data(user_id, start_date, end_date, project_ids):
             SELECT 
                 to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS') as start_time,
                 to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS') as end_time,
-                p.name as project_name,
+                COALESCE(accessible_project_path(p.project_id, te.user_id), p.name) as project_name,
                 te.activity,
                 te.description,
                 ROUND((EXTRACT(EPOCH FROM (te.end_timestamp - te.start_timestamp)) / 3600.0)::numeric, 2) as duration,

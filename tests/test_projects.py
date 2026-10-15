@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
+from momentum.routes.projects import project_collection_tree
 
 
 class ProjectListTests(unittest.TestCase):
@@ -109,6 +110,47 @@ class ProjectListTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No projects to show", response.data)
         self.assertIn(b"do not currently own, collaborate on, or view", response.data)
+
+    def test_list_groups_sub_projects_beneath_their_parent(self):
+        self.log_in()
+        connection, _cursor = self.connection_with_rows([
+            (1, "Website programme", "Owner", None, None, None),
+            (2, "Discovery", "Owner", None, None, 1),
+            (3, "Handover", "Owner", None, None, 1),
+        ])
+
+        with patch("momentum.routes.projects.get_db", return_value=connection):
+            response = self.client.get("/projects")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Parent project", response.data)
+        self.assertEqual(response.data.count(b"project-type-child"), 2)
+        self.assertIn(b"2 sub-projects", response.data)
+
+    def test_collection_tree_keeps_an_inaccessible_parent_project_at_root(self):
+        project = {"project_id": 8, "parent_project_id": 99}
+
+        roots = project_collection_tree([project])
+
+        self.assertEqual(roots, [project])
+        self.assertEqual(project["children"], [])
+
+    def test_list_offers_expand_control_for_deeper_nested_projects(self):
+        self.log_in()
+        connection, _cursor = self.connection_with_rows([
+            (1, "Programme", "Owner", None, None, None),
+            (2, "Phase one", "Owner", None, None, 1),
+            (3, "Research", "Owner", None, None, 2),
+        ])
+
+        with patch("momentum.routes.projects.get_db", return_value=connection):
+            response = self.client.get("/projects")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Show", response.data)
+        self.assertIn(b"1 nested project", response.data)
+        self.assertIn(b"Research", response.data)
+        self.assertIn(b"Part of Phase one", response.data)
 
 
 class ProjectCreationTests(unittest.TestCase):

@@ -475,7 +475,7 @@ def view_project(project_id):
 @bp.get("/<int:project_id>/leaderboard")
 @login_required
 def project_leaderboard(project_id):
-    """Rank current project members by project-attributed achievements."""
+    """Rank current project members by all of their earned achievements."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = accessible_project(cursor, project_id)
@@ -497,7 +497,6 @@ def project_leaderboard(project_id):
             INNER JOIN users AS u ON u.user_id = pm.user_id
             LEFT JOIN user_achievements AS ua
               ON ua.user_id = pm.user_id
-             AND ua.project_id = pm.project_id
              AND ua.unlocked_at IS NOT NULL
             LEFT JOIN achievement_definitions AS ad
               ON ad.achievement_id = ua.achievement_id

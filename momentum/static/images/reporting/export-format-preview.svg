@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Report format preview</title>
+  <desc id="desc">A custom report screen offering CSV, JSON, print, and PDF formats.</desc>
+  <rect width="720" height="420" fill="#eef3f8"/>
+  <rect x="24" y="24" width="672" height="372" rx="18" fill="#fff" stroke="#cfdae5"/>
+  <text x="54" y="69" fill="#12355b" font-family="Arial,sans-serif" font-size="22" font-weight="700">Choose your output</text>
+  <text x="54" y="94" fill="#66778a" font-family="Arial,sans-serif" font-size="13">Download data or create a print-ready timesheet.</text>
+  <rect x="54" y="132" width="184" height="137" rx="12" fill="#eef6fc" stroke="#1769aa" stroke-width="2"/>
+  <text x="78" y="168" fill="#12355b" font-family="Arial,sans-serif" font-size="17" font-weight="700">CSV</text>
+  <text x="78" y="204" fill="#52677a" font-family="Arial,sans-serif" font-size="13">Spreadsheet-ready</text>
+  <text x="78" y="224" fill="#52677a" font-family="Arial,sans-serif" font-size="13">report data</text>
+  <rect x="268" y="132" width="184" height="137" rx="12" fill="#fff" stroke="#d4dee8"/>
+  <text x="292" y="168" fill="#12355b" font-family="Arial,sans-serif" font-size="17" font-weight="700">JSON</text>
+  <text x="292" y="204" fill="#52677a" font-family="Arial,sans-serif" font-size="13">Structured data</text>
+  <text x="292" y="224" fill="#52677a" font-family="Arial,sans-serif" font-size="13">for other systems</text>
+  <rect x="482" y="132" width="160" height="137" rx="12" fill="#fff" stroke="#d4dee8"/>
+  <text x="506" y="168" fill="#12355b" font-family="Arial,sans-serif" font-size="17" font-weight="700">Print / PDF</text>
+  <text x="506" y="204" fill="#52677a" font-family="Arial,sans-serif" font-size="13">A polished,</text>
+  <text x="506" y="224" fill="#52677a" font-family="Arial,sans-serif" font-size="13">shareable copy</text>
+  <rect x="54" y="301" width="588" height="53" rx="9" fill="#1769aa"/>
+  <text x="271" y="334" fill="#fff" font-family="Arial,sans-serif" font-size="15" font-weight="700">Continue with report</text>
+</svg>

@@ -67,6 +67,39 @@ class SubscriptionPlansTests(unittest.TestCase):
         self.assertIn(b"Unlimited", response.data)
         self.assertIn(b"include 15% GST", response.data)
 
+    def test_page_compares_current_premium_feature_groups(self):
+        connection, _ = self.connection_with_plans()
+        with patch(
+            "momentum.routes.subscription_plans.get_db",
+            return_value=connection,
+        ):
+            response = self.client.get("/subscription/plans")
+
+        for feature in (
+            b"Tasks and work sessions",
+            b"Nested projects and labels",
+            b"Custom reports and printable timesheets",
+            b"Metrics, history and estimates",
+            b"AI estimate explanations",
+            b"Goals, streaks and achievements",
+        ):
+            self.assertIn(feature, response.data)
+
+    def test_feature_previews_are_accessible_and_use_demo_images(self):
+        connection, _ = self.connection_with_plans()
+        with patch(
+            "momentum.routes.subscription_plans.get_db",
+            return_value=connection,
+        ):
+            response = self.client.get("/subscription/plans")
+
+        self.assertIn(b'class="feature-preview-trigger"', response.data)
+        self.assertIn(b'aria-controls="plan-feature-preview"', response.data)
+        self.assertIn(b'aria-expanded="false"', response.data)
+        self.assertIn(b"images/plan-previews/task-work.svg", response.data)
+        self.assertIn(b"images/plan-previews/metrics.svg", response.data)
+        self.assertIn(b"js/plan-comparison.js", response.data)
+
     def test_guest_is_asked_to_log_in_or_register(self):
         connection, _ = self.connection_with_plans()
         with patch(

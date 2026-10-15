@@ -97,6 +97,20 @@
         <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="customIncludeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
         <span><strong>Include accessible sub-projects</strong><small>Hierarchy paths appear in previews and downloaded CSV or JSON files.</small></span>
       </label>
+      {% if available_labels %}
+        <section class="report-output-card mt-3" aria-labelledby="custom-label-filter-heading">
+          <h3 id="custom-label-filter-heading">Filter by labels</h3>
+          <p>Optional. Matches entries with any selected label.</p>
+          <div class="report-checkbox-grid report-label-options">
+            {% for label in available_labels %}
+              <label>
+                <input class="form-check-input" type="checkbox" name="label_ids" value="{{ label.label_id }}" id="label_{{ label.label_id }}"{% if label.label_id|string in form_values.label_ids %} checked{% endif %}>
+                <span>{{ label.name }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
       <div class="report-wizard-next"><button type="button" class="btn btn-primary" data-report-next="2">Continue</button></div>
     </fieldset>
 
@@ -121,7 +135,7 @@
           <h3 id="group-fields-heading">Group daily totals by</h3>
           <p>No selection produces one total per calendar day.</p>
           <div class="report-checkbox-grid">
-            {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User")) %}
+            {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User"), ("labels", "Labels")) %}
               <label><input class="form-check-input custom-group-checkbox" type="checkbox" name="group_by" value="{{ field_key }}" id="group_{{ field_key }}"{% if field_key in form_values.group_by %} checked{% endif %}><span>{{ label }}</span></label>
             {% endfor %}
           </div>

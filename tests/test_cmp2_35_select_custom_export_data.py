@@ -81,7 +81,7 @@ class SelectCustomExportDataTests(unittest.TestCase):
         self.assertEqual(rows[0], ["Project", "Activity"])
         self.assertEqual(rows[1], ["Alpha", "Review"])
         query, params = cursor.execute.call_args_list[-1].args
-        self.assertIn("te.project_id = ANY(%s)", query)
+        self.assertIn("te.project_id = ANY(%s::bigint[])", query)
         self.assertEqual(params[1], [1, 2])
 
     def test_no_matching_records_preview_shows_clear_message(self):
@@ -96,6 +96,43 @@ class SelectCustomExportDataTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No time entries match", response.data)
+
+    def test_custom_export_can_filter_and_include_personal_labels(self):
+        connection, cursor = self.connection()
+        cursor.fetchone.side_effect = [("premium",), (1,), (1,)]
+        cursor.fetchall.side_effect = [
+            [
+                (
+                    1,
+                    "Alpha",
+                    False,
+                    [{"label_id": 3, "name": "Billable"}],
+                )
+            ],
+            [
+                (
+                    "Alpha", "reporter", "2026-10-01 09:00:00",
+                    "2026-10-01 10:30:00", "Review", "Ready", "1.50", "Billable",
+                )
+            ],
+        ]
+        with patch("momentum.routes.reports.get_db", return_value=connection):
+            response = self.client.post(
+                "/reports/custom",
+                data={
+                    "project_ids": ["1"], "label_ids": ["3"],
+                    "start_date": "2026-10-01", "end_date": "2026-10-02",
+                    "fields": ["project", "labels"], "action": "download",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
+        self.assertEqual(rows, [["Project", "Labels"], ["Alpha", "Billable"]])
+        query, parameters = cursor.execute.call_args_list[-1].args
+        self.assertIn("selected_labels.label_id = ANY(%s::bigint[])", query)
+        self.assertIn("te.project_id = ANY(%s::bigint[])", query)
+        self.assertEqual(parameters[-2:], (["3"], ["3"]))
 
 
 if __name__ == "__main__":

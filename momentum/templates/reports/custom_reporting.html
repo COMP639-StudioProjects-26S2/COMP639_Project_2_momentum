@@ -66,6 +66,21 @@
             <div class="form-text">Hierarchy paths are used in previews and downloaded CSV or JSON files.</div>
         </div>
 
+        {% if available_labels %}
+        <fieldset class="mb-4">
+            <legend class="form-label fw-bold">Labels to include</legend>
+            <p class="form-text mt-0">Optional. An entry matches when it has any selected label. Labels can also be included in the output or daily grouping.</p>
+            <div class="card border"><div class="card-body"><div class="d-flex flex-wrap gap-2">
+                {% for label in available_labels %}
+                <label class="form-check form-check-inline border rounded-pill px-3 py-2 me-0">
+                    <input class="form-check-input" type="checkbox" name="label_ids" value="{{ label.label_id }}" id="label_{{ label.label_id }}"{% if label.label_id|string in form_values.label_ids %} checked{% endif %}>
+                    <span class="form-check-label">{{ label.name }}</span>
+                </label>
+                {% endfor %}
+            </div></div></div>
+        </fieldset>
+        {% endif %}
+
         <fieldset class="mb-4">
             <legend class="form-label fw-bold">How to summarise the data</legend>
             <div class="card border"><div class="card-body">
@@ -84,7 +99,7 @@
             <legend class="form-label fw-bold">Group daily totals by</legend>
             <p class="form-text mt-0">Optional. With no grouping selected, the report contains one total per calendar day.</p>
             <div class="card border"><div class="card-body"><div class="row g-2">
-                {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User")) %}
+                {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User"), ("labels", "Labels")) %}
                 <div class="col-sm-4"><div class="form-check">
                     <input class="form-check-input custom-group-checkbox" type="checkbox" name="group_by" value="{{ field_key }}" id="group_{{ field_key }}"{% if field_key in form_values.group_by %} checked{% endif %}>
                     <label class="form-check-label" for="group_{{ field_key }}">{{ label }}</label>

@@ -63,6 +63,44 @@ class NestedTimeReportingTests(unittest.TestCase):
         self.assertIn(b'name="include_subprojects"', response.data)
         self.assertIn(b"accessible sub-projects", response.data)
 
+    def test_custom_report_combines_descendants_with_label_filter(self):
+        with (
+            patch("momentum.routes.reports.effective_subscription_tier", return_value="premium"),
+            patch(
+                "momentum.routes.reports.get_custom_exportable_projects",
+                return_value=[(3, "Parent", False, [{"label_id": 9, "name": "Billable"}])],
+            ),
+            patch(
+                "momentum.routes.reports.validate_custom_export_form",
+                return_value=([], [3], "2026-10-01", "2026-10-08"),
+            ),
+            patch(
+                "momentum.routes.reports.expand_accessible_project_ids",
+                return_value=[3, 4],
+            ) as expand,
+            patch("momentum.routes.reports.get_custom_export_data", return_value=[]) as load,
+        ):
+            response = self.client.post(
+                "/reports/custom",
+                data={
+                    "start_date": "2026-10-01",
+                    "end_date": "2026-10-08",
+                    "project_ids": ["3"],
+                    "fields": ["project", "labels"],
+                    "label_ids": ["9"],
+                    "include_subprojects": "1",
+                    "action": "preview",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        expand.assert_called_once_with(7, [3])
+        load.assert_called_once_with(
+            7, [3, 4], "2026-10-01", "2026-10-08", ["9"]
+        )
+        self.assertIn(b'name="include_subprojects"', response.data)
+        self.assertIn(b'name="label_ids"', response.data)
+
     def test_migration_builds_only_accessible_path_names(self):
         sql = (ROOT / "sql" / "009_nested_project_time_reporting.sql").read_text(encoding="utf-8")
         self.assertIn("accessible_project_path", sql)

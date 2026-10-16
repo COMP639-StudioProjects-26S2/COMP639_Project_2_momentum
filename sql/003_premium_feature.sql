@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS user_subscriptions (
     period_started_at TIMESTAMPTZ,
     period_ends_at TIMESTAMPTZ,
     cancel_requested_at TIMESTAMPTZ,
+    expiry_reminder_dismissed_for TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT user_subscriptions_trial_dates CHECK (

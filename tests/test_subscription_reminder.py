@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock, patch
 
 from flask import render_template, session
 
@@ -19,14 +20,18 @@ class SubscriptionReminderTests(unittest.TestCase):
 
         self.client = self.app.test_client()
 
-    def sign_in(self, status="premium", days=3):
+    def sign_in(self, status="premium", days=3, dismissed_for=None, expires_at=None):
+        expires_at = expires_at or datetime.now(timezone.utc) + timedelta(days=days)
         with self.client.session_transaction() as state:
             state["user_id"] = 7
             state["username"] = "test"
             state["subscription_status"] = status
-            state["subscription_expires_at"] = (
-                datetime.now(timezone.utc) + timedelta(days=days)
-            ).isoformat()
+            state["subscription_expires_at"] = expires_at.isoformat()
+            if dismissed_for is None:
+                state.pop("subscription_reminder_dismissed_for", None)
+            else:
+                state["subscription_reminder_dismissed_for"] = dismissed_for.isoformat()
+        return expires_at
 
     def test_window_boundaries_and_plan_types(self):
         now = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -53,31 +58,45 @@ class SubscriptionReminderTests(unittest.TestCase):
             session["subscription_expires_at"] = "invalid"
             self.assertIsNone(subscription_expiry_reminder())
 
-    def test_banner_management_link_and_dismissal_persist_across_pages(self):
-        self.sign_in()
+    def test_banner_management_link_and_dismissal_persist_for_same_expiry(self):
+        expires_at = self.sign_in()
         page = self.client.get("/reminder-test")
         self.assertIn(b"Your Premium subscription expires on", page.data)
         self.assertIn(b'href="/subscription/manage"', page.data)
         with self.client.session_transaction() as state:
             token = state["subscription_reminder_token"]
-        response = self.client.post("/subscription/reminder/dismiss", data={
-            "token": token, "next": "/reminder-test"})
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (expires_at,)
+        with patch("momentum.routes.subscription_management.get_db",
+                   return_value=connection):
+            response = self.client.post("/subscription/reminder/dismiss", data={
+                "token": token, "next": "/reminder-test"})
         self.assertEqual(response.status_code, 302)
+        connection.commit.assert_called_once_with()
         self.assertNotIn(b"Your Premium subscription expires on",
                          self.client.get("/reminder-test").data)
         self.client.get("/logout")
-        self.sign_in()
+        self.sign_in(dismissed_for=expires_at, expires_at=expires_at)
+        self.assertNotIn(b"Your Premium subscription expires on",
+                         self.client.get("/reminder-test").data)
+        self.sign_in(days=4, dismissed_for=expires_at)
         self.assertIn(b"Your Premium subscription expires on",
                       self.client.get("/reminder-test").data)
 
     def test_dismiss_requires_token_and_disallows_external_redirect(self):
-        self.sign_in()
+        expires_at = self.sign_in()
         self.client.get("/reminder-test")
         self.assertEqual(self.client.post("/subscription/reminder/dismiss").status_code, 403)
         with self.client.session_transaction() as state:
             token = state["subscription_reminder_token"]
-        response = self.client.post("/subscription/reminder/dismiss", data={
-            "token": token, "next": "//example.com"})
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (expires_at,)
+        with patch("momentum.routes.subscription_management.get_db",
+                   return_value=connection):
+            response = self.client.post("/subscription/reminder/dismiss", data={
+                "token": token, "next": "//example.com"})
         self.assertEqual(response.location, "/projects/")
 
     def test_renewal_removes_reminder_and_anonymous_never_sees_it(self):

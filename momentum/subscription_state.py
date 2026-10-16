@@ -7,11 +7,12 @@ from flask import session
 
 
 SUBSCRIPTION_STATUSES = {"free", "trial", "premium"}
+_UNSET = object()
 
 
 def subscription_expiry_reminder(now=None):
     """Describe an upcoming expiry using the state refreshed for this request."""
-    if not session.get("user_id") or session.get("subscription_reminder_dismissed"):
+    if not session.get("user_id"):
         return None
     status = session.get("subscription_status")
     if status not in {"trial", "premium"}:
@@ -21,6 +22,14 @@ def subscription_expiry_reminder(now=None):
             session.get("subscription_expires_at", "")
         ))
     except (TypeError, ValueError):
+        return None
+    try:
+        dismissed_for = _normalise_datetime(datetime.fromisoformat(
+            session.get("subscription_reminder_dismissed_for", "")
+        ))
+    except (TypeError, ValueError):
+        dismissed_for = None
+    if dismissed_for == expires_at:
         return None
     now = now or datetime.now(timezone.utc)
     if not now < expires_at <= now + timedelta(days=7):
@@ -37,7 +46,7 @@ def _normalise_datetime(value):
     return value
 
 
-def store_subscription_session(status, expires_at=None):
+def store_subscription_session(status, expires_at=None, reminder_dismissed_for=_UNSET):
     """Store safe, minimal subscription state for the static navbar indicator."""
     status = status if status in SUBSCRIPTION_STATUSES else "free"
     expires_at = _normalise_datetime(expires_at)
@@ -51,6 +60,14 @@ def store_subscription_session(status, expires_at=None):
         session.pop("subscription_expires_at", None)
     else:
         session["subscription_expires_at"] = expires_at.isoformat()
+    if reminder_dismissed_for is not _UNSET:
+        reminder_dismissed_for = _normalise_datetime(reminder_dismissed_for)
+        if reminder_dismissed_for is None:
+            session.pop("subscription_reminder_dismissed_for", None)
+        else:
+            session["subscription_reminder_dismissed_for"] = (
+                reminder_dismissed_for.isoformat()
+            )
     return status
 
 

@@ -138,14 +138,16 @@ class SubscriptionPaymentsTests(unittest.TestCase):
         self.assertNotIn(b"Payment receipt", response.data)
         self.assertEqual(cursor.execute.call_args.args[1], (99, 7))
 
-    def test_account_menu_links_to_payment_history(self):
+    def test_account_menu_groups_payment_history_under_subscription(self):
         connection, _ = self.mock_connection(rows=[])
         with patch(
             "momentum.routes.subscription_payments.get_db",
             return_value=connection,
         ):
             response = self.client.get("/subscription/payments")
-        self.assertIn(b'href="/subscription/payments"', response.data)
+        self.assertIn(b'href="/subscription/manage"', response.data)
+        menu = response.data.split(b'account-dropdown', 1)[1].split(b'</ul>', 1)[0]
+        self.assertNotIn(b'href="/subscription/payments"', menu)
 
 
 if __name__ == "__main__":

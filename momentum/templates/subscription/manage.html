@@ -133,7 +133,6 @@
         <span class="subscription-section-kicker">Account update</span>
         <h2>Cancellation scheduled</h2>
         <p>Premium access continues until {{ subscription.period_ends_at.strftime('%d %b %Y') }} and ends on that date.</p>
-        <a class="btn btn-outline-secondary subscription-primary-action" href="{{ url_for('subscription_payments.payment_history') }}">View payment history</a>
 
       {% else %}
         <span class="subscription-action-icon subscription-action-icon-premium" aria-hidden="true">&#9830;</span>
@@ -141,11 +140,15 @@
         <h2>Premium controls</h2>
         <p>Review previous payments or schedule cancellation for the end of this period.</p>
         <div class="subscription-action-stack">
-          <a class="btn btn-outline-primary" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a>
           <a class="subscription-cancel-link" href="{{ url_for('subscription_management.cancel_subscription') }}">Request cancellation</a>
         </div>
       {% endif %}
     </aside>
   </div>
+  <section class="subscription-overview-card mt-4" aria-labelledby="payment-history-title">
+    <h2 id="payment-history-title" class="h4">Payment history</h2>
+    <p>View your previous payments and receipts, including payments from earlier subscriptions.</p>
+    <a class="btn btn-outline-primary" href="{{ url_for('subscription_payments.payment_history') }}">View payment history</a>
+  </section>
 </section>
 {% endblock %}

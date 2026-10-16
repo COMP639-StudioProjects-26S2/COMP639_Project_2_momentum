@@ -42,6 +42,7 @@ class SubscriptionManagementTests(unittest.TestCase):
             response = self.client.get("/subscription/manage")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Free access", response.data)
+        self.assertIn(b'href="/subscription/payments"', response.data)
         self.assertIn(b"Premium access is not active", response.data)
         self.assertNotIn(b"Request cancellation", response.data)
 

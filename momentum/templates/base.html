@@ -150,12 +150,7 @@
                     {% endif %}
                     <span class="account-name">{{ session.get('username') }}</span>
                   </button>
-                  <ul class="dropdown-menu dropdown-menu-end">
-                    <li class="account-summary">
-                      <span class="small text-muted">Signed in as</span>
-                      <strong>{{ session.get('username') }}</strong>
-                    </li>
-                    <li><hr class="dropdown-divider"></li>
+                  <ul class="dropdown-menu dropdown-menu-end account-dropdown" aria-label="Account actions">
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('metrics.') %} active{% endif %}" href="{{ url_for('metrics.index') }}">My metrics</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('labels.') %} active{% endif %}" href="{{ url_for('labels.index') }}">My labels</a></li>

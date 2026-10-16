@@ -298,9 +298,12 @@ DECLARE existing_payment_id BIGINT;
         current_subscription user_subscriptions%ROWTYPE;
         new_payment subscription_payments%ROWTYPE;
 BEGIN
+    -- Serialize purchase and renewal attempts for this account.
     PERFORM 1 FROM users WHERE user_id = p_user_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'User % does not exist', p_user_id; END IF;
 
+    -- A repeated confirmation returns its original payment without extending
+    -- the subscription for a second time.
     SELECT payment_id INTO existing_payment_id FROM subscription_payments
     WHERE user_id = p_user_id AND idempotency_key = p_idempotency_key;
     IF FOUND THEN RETURN existing_payment_id; END IF;
@@ -313,6 +316,8 @@ BEGIN
         RAISE EXCEPTION 'An active Premium subscription is required for renewal';
     END IF;
 
+    -- Start the renewal at the existing paid-through timestamp. The payment
+    -- trigger calculates the price and new end date from the selected plan.
     INSERT INTO subscription_payments
         (user_id, plan_code, billing_country, transaction_reference,
          idempotency_key, period_started_at)
@@ -321,6 +326,7 @@ BEGIN
             current_subscription.period_ends_at)
     RETURNING * INTO new_payment;
 
+    -- A successful renewal also reverses a scheduled cancellation.
     UPDATE user_subscriptions
     SET status = 'premium',
         plan_code = p_plan_code,

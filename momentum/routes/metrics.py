@@ -147,6 +147,8 @@ def calculate_duration_estimates(rows, target_quantity):
             }
         ]
 
+    # Duration is target divided by rate: the fastest historical rate produces
+    # the shortest (Best) estimate and the slowest produces the Worst estimate.
     rate_statistics = (
         ("Best", "best", max(rates)),
         ("Average", "average", sum(rates, Decimal("0")) / len(rates)),
@@ -213,6 +215,8 @@ def build_anonymised_insight_summary(result, history_rows, *, due_date=None):
         if duration_hours > 0 and Decimal(str(quantity)) > 0:
             rates.append(_decimal_text(Decimal(str(quantity)) / duration_hours, 2))
 
+    # Construct a statistics-only object instead of passing database rows or
+    # Metric metadata to the external AI provider.
     summary = {
         "target_quantity": result["target_quantity"],
         "history_scope": result["range_label"],
@@ -263,6 +267,8 @@ def build_productivity_chart(rows):
             x_value = (left + right) / 2
         else:
             x_value = left + (right - left) * Decimal(index) / Decimal(len(history) - 1)
+        # Equal rates have no vertical range; centre the line rather than divide
+        # by zero while scaling chart coordinates.
         if span == 0:
             y_value = (top + bottom) / 2
         else:

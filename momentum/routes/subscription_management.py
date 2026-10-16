@@ -23,6 +23,8 @@ def dismiss_expiry_reminder():
         abort(409)
     connection = get_db()
     with connection.cursor() as cursor:
+        # Match the expiry stored in the form session so an old browser page
+        # cannot dismiss the reminder for a newly renewed subscription.
         cursor.execute(
             """
             UPDATE user_subscriptions
@@ -105,6 +107,8 @@ def fetch_subscription(cursor, user_id):
 
 
 def sync_nav_status(subscription):
+    # The effective database tier is authoritative; the session only caches it
+    # so the plan badge can render without another query on every page.
     if subscription["status"] == "trial":
         expires_at = subscription["trial_ends_at"]
     elif subscription["status"] == "premium":

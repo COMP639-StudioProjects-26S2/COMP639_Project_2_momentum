@@ -29,6 +29,8 @@ def subscription_expiry_reminder(now=None):
         ))
     except (TypeError, ValueError):
         dismissed_for = None
+    # Dismissal belongs to one exact expiry date. A later renewal changes the
+    # date, so the user can receive one reminder for the new period.
     if dismissed_for == expires_at:
         return None
     now = now or datetime.now(timezone.utc)

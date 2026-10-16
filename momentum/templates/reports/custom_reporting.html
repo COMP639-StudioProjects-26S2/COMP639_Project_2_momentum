@@ -204,6 +204,8 @@
     if (!form || !modes.length || !fieldHelp) return;
 
     function clearStalePreview() {
+      // Once report inputs change, the previous server-rendered result no
+      // longer describes the form and should not remain visible.
       if (!previewPanel || previewPanel.hidden) return;
       previewPanel.hidden = true;
       window.history.replaceState(null, '', window.location.pathname);
@@ -229,6 +231,8 @@
     const progressButtons = Array.from(form.querySelectorAll('[data-report-go]'));
     const nextButtons = Array.from(form.querySelectorAll('[data-report-next]'));
     const errorAlert = document.querySelector('.report-builder-panel .alert-danger');
+    // Keep every fieldset visible when JavaScript is unavailable or the server
+    // returns validation errors; the wizard is only progressive enhancement.
     if (steps.length !== 3 || errorAlert) return;
 
     form.classList.add('report-wizard-enabled');

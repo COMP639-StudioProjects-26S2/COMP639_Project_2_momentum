@@ -12,6 +12,8 @@
   let pinned = false;
   let closeTimer = null;
 
+  // Hover previews close naturally; keyboard focus or a click pins the same
+  // panel so it remains usable without relying on pointer hover.
   function clearCloseTimer() {
     if (closeTimer) window.clearTimeout(closeTimer);
     closeTimer = null;

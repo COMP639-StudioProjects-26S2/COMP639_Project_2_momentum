@@ -192,6 +192,8 @@ def _close_current_session(connection, cursor, project_id, task):
             "danger",
         )
 
+    # The time entry and session closure share the caller's transaction. If
+    # either statement fails, neither a recorded entry nor a closed timer remains.
     cursor.execute(
         """
         INSERT INTO time_entries (
@@ -644,6 +646,9 @@ def complete_task(project_id, task_id):
                     url_for("task_work_sessions.task_work", project_id=project_id)
                 )
 
+            # A planned target is not an actual result. Save a value only when
+            # the member explicitly provides it during completion, in the same
+            # transaction as the generated Time Entry and task state change.
             save_actual(cursor, result["time_entry_id"], request.form)
 
             cursor.execute(

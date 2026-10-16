@@ -324,6 +324,8 @@ def renew():
             400,
         )
 
+    # Carry only server-approved checkout choices to confirmation. Card details
+    # have already been validated and are deliberately excluded from the token.
     confirmation_token = renewal_serializer().dumps(
         {
             "user_id": session["user_id"],
@@ -389,6 +391,8 @@ def process_renewal(connection, user_id, plan_code, billing_country, idempotency
         f"MOM-{datetime.now(timezone.utc):%Y%m%d%H%M%S}-{uuid4().hex[:12].upper()}"
     )
     with connection.cursor() as cursor:
+        # The database function owns locking, idempotency, payment creation, and
+        # the subscription end-date update so they succeed or fail together.
         cursor.execute(
             """
             SELECT complete_simulated_subscription_renewal(%s, %s, %s, %s, %s)
@@ -470,6 +474,7 @@ def confirm_renewal():
         flash(message, "danger")
         return redirect(url_for("subscription_purchase.renew"))
 
+    # Refresh the cached navigation tier immediately after the database commit.
     store_subscription_session("premium", period_ends_at)
     return redirect(
         url_for("subscription_purchase.renewal_success", payment_id=payment_id)

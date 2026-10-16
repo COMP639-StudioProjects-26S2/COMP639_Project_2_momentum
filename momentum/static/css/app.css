@@ -6722,3 +6722,206 @@ input {
 .report-output-options-single {
   grid-template-columns: 1fr;
 }
+
+/* Premium checkout and renewal flow */
+.checkout-flow {
+  max-width: 68rem;
+  padding: clamp(1.35rem, 3.5vw, 3rem);
+}
+
+.checkout-flow .checkout-heading {
+  max-width: 48rem;
+  margin-bottom: 1.75rem;
+}
+
+.checkout-flow .checkout-heading h1 {
+  margin: 0.35rem 0 0.65rem;
+  color: var(--momentum-navy);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+}
+
+.renewal-plan-summary {
+  color: var(--momentum-muted);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.renewal-plan-summary strong { color: var(--momentum-navy); }
+
+.renewal-cancellation-note {
+  margin: -0.6rem 0 1.5rem;
+  color: #805b14;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.checkout-flow-form {
+  display: grid;
+  gap: 1.35rem;
+}
+
+.checkout-step {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--momentum-border);
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.checkout-step-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin-bottom: 1.35rem;
+}
+
+.checkout-step-number {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--momentum-navy);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.checkout-step-header h2 {
+  margin: 0;
+  color: var(--momentum-navy);
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  font-weight: 740;
+  letter-spacing: -0.025em;
+}
+
+.checkout-step-header p {
+  margin: 0.25rem 0 0;
+  color: var(--momentum-muted);
+}
+
+.plan-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.checkout-flow .plan-option {
+  display: grid;
+  gap: 0.7rem;
+  min-height: 16.5rem;
+  margin: 0;
+  padding: 1.25rem;
+  border: 1px solid #cbd8e5;
+  border-radius: 0.9rem;
+  background: #fff;
+  box-shadow: 0 0.3rem 0.9rem rgb(18 53 91 / 5%);
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.checkout-flow .plan-option:hover {
+  border-color: #78aee0;
+  box-shadow: 0 0.6rem 1.25rem rgb(18 53 91 / 10%);
+  transform: translateY(-2px);
+}
+
+.checkout-flow .plan-option:has(input:checked) {
+  border: 2px solid var(--momentum-blue);
+  background: #f5f9fe;
+  box-shadow: 0 0 0 0.2rem rgb(23 105 170 / 10%);
+}
+
+.checkout-flow .plan-option:has(input:focus-visible) {
+  outline: 3px solid rgb(23 105 170 / 25%);
+  outline-offset: 0.15rem;
+}
+
+.plan-option-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.checkout-flow .plan-name {
+  padding: 0;
+  color: var(--momentum-navy);
+  font-size: 1.18rem;
+  font-weight: 760;
+}
+
+.plan-choice-indicator {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 2px solid #9aabba;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.plan-option:has(input:checked) .plan-choice-indicator {
+  border-color: var(--momentum-blue);
+}
+
+.plan-option:has(input:checked) .plan-choice-indicator::after {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--momentum-blue);
+  content: "";
+}
+
+.plan-duration {
+  color: var(--momentum-muted);
+  font-size: 0.9rem;
+}
+
+.plan-price-row {
+  display: grid;
+  gap: 0.05rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid #e1e8ef;
+  border-bottom: 1px solid #e1e8ef;
+}
+
+.plan-price-row strong {
+  color: var(--momentum-navy);
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  font-weight: 770;
+  letter-spacing: -0.025em;
+}
+
+.plan-price-row span,
+.plan-overseas-price {
+  color: var(--momentum-muted);
+  font-size: 0.78rem;
+}
+
+.plan-benefit {
+  align-self: start;
+  justify-self: start;
+  padding: 0.32rem 0.55rem;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: #526579;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.plan-benefit-saving {
+  background: #e7f1fc;
+  color: var(--momentum-blue-dark);
+}
+
+.plan-overseas-price { margin-top: auto; }
+.checkout-payment-grid { max-width: 50rem; }
+
+@media (max-width: 767.98px) {
+  .plan-choice-grid { grid-template-columns: 1fr; }
+  .checkout-flow .plan-option { min-height: auto; }
+}

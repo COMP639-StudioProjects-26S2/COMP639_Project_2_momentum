@@ -1,12 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Purchase Premium | Momentum{% endblock %}
+{% block title %}{% if renewal %}Renew Premium{% else %}Purchase Premium{% endif %} | Momentum{% endblock %}
 {% block content %}
-<section class="checkout-shell" aria-labelledby="checkout-title">
-  <div class="checkout-heading">
-    <span class="eyebrow">Premium subscription</span>
-    <h1 id="checkout-title">Choose a plan and simulate payment</h1>
-    <p class="lead text-muted mb-0">This is a demonstration checkout. No real payment will be taken. Use fictional card details only.</p>
-  </div>
+<section class="checkout-shell checkout-flow{% if renewal %} checkout-renewal{% endif %}" aria-labelledby="checkout-title">
+  <header class="checkout-heading">
+    {% if renewal %}
+      <h1 id="checkout-title">Renew your plan</h1>
+      <p class="renewal-plan-summary mb-0">
+        Your current Premium access ends on
+        <strong>{{ current_subscription.period_ends_at.strftime('%d %b %Y') }}</strong>.
+        Your new plan will be added from that date.
+      </p>
+    {% else %}
+      <span class="eyebrow">Premium subscription</span>
+      <h1 id="checkout-title">Choose a plan and simulate payment</h1>
+      <p class="lead text-muted mb-0">Choose a period, review the price, then complete the demonstration payment.</p>
+    {% endif %}
+  </header>
+
+  {% if renewal %}
+    {% if current_subscription.cancel_requested_at %}
+      <p class="renewal-cancellation-note">Renewing will remove the scheduled cancellation.</p>
+    {% endif %}
+  {% endif %}
 
   {% if errors %}
     <div class="alert alert-danger" role="alert" aria-labelledby="checkout-errors-title">
@@ -17,62 +32,86 @@
     </div>
   {% endif %}
 
-  <form method="post" novalidate autocomplete="off">
-    <fieldset class="mb-4">
-      <legend class="h4">1. Select a Premium plan</legend>
-      <div class="row g-3">
-        {% for plan in plans %}
-          <div class="col-md-4">
-            <label class="plan-option">
-              <input class="form-check-input" type="radio" name="plan_code" value="{{ plan.plan_code }}" {% if form.plan_code == plan.plan_code %}checked{% endif %} required>
-              <span class="plan-name">{{ plan.plan_code | title }}</span>
-              <span>{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %}</span>
-              <strong>NZ ${{ "%.2f" | format(plan.price_including_gst) }} inc. GST</strong>
-              <small>NZ ${{ "%.2f" | format(plan.price_excluding_gst) }} outside New Zealand</small>
-              {% if plan.discount_percent %}<span class="badge text-bg-success">{{ "%.0f" | format(plan.discount_percent) }}% discount</span>{% endif %}
-            </label>
-          </div>
-        {% endfor %}
-      </div>
-    </fieldset>
+  <form class="checkout-flow-form" method="post" novalidate autocomplete="off">
+    <section class="checkout-step" aria-labelledby="plan-step-title">
+      <header class="checkout-step-header">
+        <span class="checkout-step-number" aria-hidden="true">1</span>
+        <div>
+          <h2 id="plan-step-title">Choose your {% if renewal %}renewal period{% else %}Premium plan{% endif %}</h2>
+          <p>{% if renewal %}The selected period is added after your current access ends.{% else %}Every paid plan includes the same Premium features.{% endif %}</p>
+        </div>
+      </header>
 
-    <fieldset>
-      <legend class="h4">2. Enter fictional payment details</legend>
-      <p class="text-muted">Card number, expiry date, and CVV are validated for this simulation and then discarded. They are never stored.</p>
-      <div class="row g-3">
-        <div class="col-12">
-          <label class="form-label" for="card_number">Fictional card number</label>
-          <input class="form-control" id="card_number" name="card_number" inputmode="numeric" placeholder="0000-0000-0000-0000" maxlength="23" aria-describedby="card-number-help" required autocomplete="off">
-          <div class="form-text" id="card-number-help">Enter 12 to 19 fictional digits. Dashes are added automatically.</div>
+      <fieldset>
+        <legend class="visually-hidden">Select a Premium {% if renewal %}renewal {% endif %}plan</legend>
+        <div class="plan-choice-grid">
+          {% for plan in plans %}
+            <label class="plan-option">
+              <input class="plan-choice-input visually-hidden" type="radio" name="plan_code" value="{{ plan.plan_code }}" {% if form.plan_code == plan.plan_code %}checked{% endif %} required>
+              <span class="plan-option-header">
+                <span class="plan-name">{{ plan.plan_code | title }}</span>
+                <span class="plan-choice-indicator" aria-hidden="true"></span>
+              </span>
+              <span class="plan-duration">{{ plan.period_months }} month{% if plan.period_months != 1 %}s{% endif %} of Premium</span>
+              <span class="plan-price-row">
+                <strong>NZ ${{ "%.2f" | format(plan.price_including_gst) }}</strong>
+                <span>including GST</span>
+              </span>
+              <span class="plan-benefit{% if plan.discount_percent %} plan-benefit-saving{% endif %}">
+                {% if plan.discount_percent %}Save {{ "%.0f" | format(plan.discount_percent) }}%{% else %}Flexible monthly plan{% endif %}
+              </span>
+              <small class="plan-overseas-price">NZ ${{ "%.2f" | format(plan.price_excluding_gst) }} outside New Zealand</small>
+            </label>
+          {% endfor %}
         </div>
-        <div class="col-sm-6">
-          <label class="form-label" for="expiry_date">Expiry date</label>
-          <input class="form-control" id="expiry_date" name="expiry_date" inputmode="numeric" placeholder="MM/YYYY" maxlength="7" aria-describedby="expiry-date-help" required autocomplete="off">
-          <div class="form-text" id="expiry-date-help">Use month and four-digit year, for example 01/2027.</div>
+      </fieldset>
+    </section>
+
+    <section class="checkout-step" aria-labelledby="payment-step-title">
+      <header class="checkout-step-header">
+        <span class="checkout-step-number" aria-hidden="true">2</span>
+        <div>
+          <h2 id="payment-step-title">Enter fictional payment details</h2>
+          <p>No real payment will be taken. Card details are validated for this demonstration and then discarded.</p>
         </div>
-        <div class="col-sm-6">
-          <label class="form-label" for="cvv">CVV</label>
-          <input class="form-control" id="cvv" name="cvv" inputmode="numeric" type="password" maxlength="4" required autocomplete="off">
+      </header>
+
+      <fieldset>
+        <legend class="visually-hidden">Fictional payment and billing details</legend>
+        <div class="row g-3 checkout-payment-grid">
+          <div class="col-12">
+            <label class="form-label" for="card_number">Fictional card number</label>
+            <input class="form-control" id="card_number" name="card_number" inputmode="numeric" placeholder="0000-0000-0000-0000" maxlength="23" aria-describedby="card-number-help" required autocomplete="off">
+            <div class="form-text" id="card-number-help">Enter 12 to 19 fictional digits.</div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="expiry_date">Expiry date</label>
+            <input class="form-control" id="expiry_date" name="expiry_date" inputmode="numeric" placeholder="MM/YYYY" maxlength="7" required autocomplete="off">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="cvv">CVV</label>
+            <input class="form-control" id="cvv" name="cvv" inputmode="numeric" type="password" maxlength="4" required autocomplete="off">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="billing_address">Billing address</label>
+            <textarea class="form-control" id="billing_address" name="billing_address" rows="3" maxlength="500" required>{{ form.billing_address or '' }}</textarea>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label" for="billing_country">Billing country</label>
+            <select class="form-select" id="billing_country" name="billing_country" required>
+              {% for code, name in countries %}
+                <option value="{{ code }}" {% if form.billing_country == code %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">New Zealand includes 15% GST. Other countries use the GST-exclusive price.</div>
+          </div>
         </div>
-        <div class="col-12">
-          <label class="form-label" for="billing_address">Billing address</label>
-          <textarea class="form-control" id="billing_address" name="billing_address" rows="3" maxlength="500" required>{{ form.billing_address or '' }}</textarea>
-        </div>
-        <div class="col-md-7">
-          <label class="form-label" for="billing_country">Billing country</label>
-          <select class="form-select" id="billing_country" name="billing_country" required>
-            {% for code, name in countries %}
-              <option value="{{ code }}" {% if form.billing_country == code %}selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-          </select>
-          <div class="form-text">New Zealand billing addresses include 15% GST. Other countries are charged the GST-exclusive price.</div>
-        </div>
-      </div>
-    </fieldset>
+      </fieldset>
+    </section>
 
     <div class="checkout-actions">
-      <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('projects.project_list') }}">Cancel</a>
-      <button class="btn btn-primary btn-lg" type="submit">Review purchase</button>
+      <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('subscription_management.manage_subscription') if renewal else url_for('projects.project_list') }}">Cancel</a>
+      <button class="btn btn-primary btn-lg" type="submit">Review {% if renewal %}renewal{% else %}purchase{% endif %}</button>
     </div>
   </form>
 </section>

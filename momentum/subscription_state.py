@@ -1,11 +1,32 @@
 """Keep the navigation subscription indicator aligned with server state."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from flask import session
 
 
 SUBSCRIPTION_STATUSES = {"free", "trial", "premium"}
+
+
+def subscription_expiry_reminder(now=None):
+    """Describe an upcoming expiry using the state refreshed for this request."""
+    if not session.get("user_id") or session.get("subscription_reminder_dismissed"):
+        return None
+    status = session.get("subscription_status")
+    if status not in {"trial", "premium"}:
+        return None
+    try:
+        expires_at = _normalise_datetime(datetime.fromisoformat(
+            session.get("subscription_expires_at", "")
+        ))
+    except (TypeError, ValueError):
+        return None
+    now = now or datetime.now(timezone.utc)
+    if not now < expires_at <= now + timedelta(days=7):
+        return None
+    return {"plan": status.title(),
+            "date": expires_at.astimezone(ZoneInfo("Pacific/Auckland")).strftime("%d %b %Y")}
 
 
 def _normalise_datetime(value):

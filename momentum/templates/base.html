@@ -179,6 +179,20 @@
     </header>
     {% endif %}
     <main class="{% if current_endpoint in immersive_endpoints %}immersive-main{% else %}container py-4{% endif %}">
+      {% if subscription_expiry_reminder %}
+      <aside class="alert alert-warning d-flex flex-wrap align-items-center gap-3" aria-label="Subscription expiry reminder">
+        <div class="flex-grow-1">
+          <strong>Your {{ subscription_expiry_reminder.plan }} subscription expires on {{ subscription_expiry_reminder.date }}.</strong>
+          Your account will return to the Free tier and paid features will no longer be available.
+          <a href="{{ url_for('subscription_management.manage_subscription') }}" class="alert-link">Manage subscription</a>
+        </div>
+        <form method="post" action="{{ url_for('subscription_management.dismiss_expiry_reminder') }}">
+          <input type="hidden" name="token" value="{{ session.get('subscription_reminder_token') }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-outline-dark btn-sm" type="submit" aria-label="Dismiss subscription reminder for this login session">Dismiss</button>
+        </form>
+      </aside>
+      {% endif %}
       {% set time_view_endpoints = (
         'time_entries.overall_timeline',
         'time_entries.project_time_summary',

@@ -84,7 +84,15 @@ def create_app(test_config=None):
 
     from .db import close_db
 
-    from .subscription_state import refresh_subscription_session
+    from .subscription_state import refresh_subscription_session, subscription_expiry_reminder
+
+    @app.context_processor
+    def expiry_reminder_context():
+        from secrets import token_urlsafe
+        reminder = subscription_expiry_reminder()
+        if reminder and "subscription_reminder_token" not in session:
+            session["subscription_reminder_token"] = token_urlsafe(32)
+        return {"subscription_expiry_reminder": reminder}
 
     @app.before_request
     def refresh_subscription_indicator():

@@ -1,7 +1,8 @@
 """CMP2-4 subscription status and end-of-period cancellation."""
 
 import psycopg2
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from hmac import compare_digest
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from ..db import get_db
 from ..subscription_state import store_subscription_session
@@ -9,6 +10,47 @@ from .profile import login_required
 
 
 bp = Blueprint("subscription_management", __name__, url_prefix="/subscription")
+
+
+@bp.post("/reminder/dismiss")
+@login_required
+def dismiss_expiry_reminder():
+    token = session.get("subscription_reminder_token", "")
+    if not token or not compare_digest(token.encode(), request.form.get("token", "").encode()):
+        abort(403)
+    expires_at = session.get("subscription_expires_at", "")
+    if not expires_at:
+        abort(409)
+    connection = get_db()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE user_subscriptions
+            SET expiry_reminder_dismissed_for = CASE
+                    WHEN status = 'trial' THEN trial_ends_at
+                    WHEN status = 'premium' THEN period_ends_at
+                END
+            WHERE user_id = %s
+              AND status IN ('trial', 'premium')
+              AND CASE
+                    WHEN status = 'trial' THEN trial_ends_at
+                    WHEN status = 'premium' THEN period_ends_at
+                  END = %s::timestamptz
+            RETURNING expiry_reminder_dismissed_for
+            """,
+            (session["user_id"], expires_at),
+        )
+        row = cursor.fetchone()
+    if row is None:
+        connection.rollback()
+        abort(409)
+    connection.commit()
+    session["subscription_reminder_dismissed_for"] = row[0].isoformat()
+    target = request.form.get("next", "")
+    if (not target.startswith("/") or target.startswith("//")
+            or any(char in target for char in ("\\", "\r", "\n", "\t"))):
+        target = url_for("projects.project_list")
+    return redirect(target)
 
 
 def subscription_from_row(row):

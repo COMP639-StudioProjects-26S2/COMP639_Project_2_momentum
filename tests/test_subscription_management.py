@@ -51,6 +51,7 @@ class SubscriptionManagementTests(unittest.TestCase):
         with patch(
             "momentum.routes.subscription_management.get_db", return_value=connection
         ), patch("momentum.subscription_state.datetime") as mocked_datetime:
+            mocked_datetime.fromisoformat.side_effect = datetime.fromisoformat
             mocked_datetime.now.return_value = datetime(
                 2026, 9, 15, tzinfo=timezone.utc
             )

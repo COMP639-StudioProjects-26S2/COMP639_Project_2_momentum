@@ -133,13 +133,15 @@
         <span class="subscription-section-kicker">Account update</span>
         <h2>Cancellation scheduled</h2>
         <p>Premium access continues until {{ subscription.period_ends_at.strftime('%d %b %Y') }} and ends on that date.</p>
+        <a class="btn btn-primary subscription-primary-action" href="{{ url_for('subscription_purchase.renew', plan_code=subscription.plan_code) }}">Renew subscription</a>
 
       {% else %}
         <span class="subscription-action-icon subscription-action-icon-premium" aria-hidden="true">&#9830;</span>
         <span class="subscription-section-kicker">Manage plan</span>
         <h2>Premium controls</h2>
-        <p>Review previous payments or schedule cancellation for the end of this period.</p>
+        <p>Extend Premium from your current end date or schedule cancellation for the end of this period.</p>
         <div class="subscription-action-stack">
+          <a class="btn btn-primary" href="{{ url_for('subscription_purchase.renew', plan_code=subscription.plan_code) }}">Renew subscription</a>
           <a class="subscription-cancel-link" href="{{ url_for('subscription_management.cancel_subscription') }}">Request cancellation</a>
         </div>
       {% endif %}

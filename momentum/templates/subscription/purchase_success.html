@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Premium activated | Momentum{% endblock %}
+{% block title %}Premium {% if renewal %}renewed{% else %}activated{% endif %} | Momentum{% endblock %}
 {% block content %}
 <section class="checkout-shell checkout-success text-center" aria-labelledby="success-title">
   <div class="success-mark" aria-hidden="true">&#10003;</div>
   <span class="eyebrow">Payment complete</span>
-  <h1 id="success-title">Premium is active</h1>
-  <p class="lead">Your {{ payment.plan_code | title }} subscription has started.</p>
+  <h1 id="success-title">Premium {% if renewal %}renewal confirmed{% else %}is active{% endif %}</h1>
+  <p class="lead">Your {{ payment.plan_code | title }} {% if renewal %}renewal has been added to your current access{% else %}subscription has started{% endif %}.</p>
   <dl class="price-review text-start">
     <div><dt>Transaction reference</dt><dd class="text-break">{{ payment.transaction_reference }}</dd></div>
     <div><dt>Plan</dt><dd>{{ payment.plan_code | title }}</dd></div>
     <div><dt>Period</dt><dd>{{ payment.period_months }} month{% if payment.period_months != 1 %}s{% endif %}</dd></div>
     <div><dt>Total paid</dt><dd>NZ ${{ "%.2f" | format(payment.total_paid) }}</dd></div>
-    <div><dt>Premium begins</dt><dd>{{ payment.period_started_at.strftime('%d %b %Y') }}</dd></div>
-    <div><dt>Premium ends</dt><dd>{{ payment.period_ends_at.strftime('%d %b %Y') }}</dd></div>
+    <div><dt>{% if renewal %}Renewal begins{% else %}Premium begins{% endif %}</dt><dd>{{ payment.period_started_at.strftime('%d %b %Y') }}</dd></div>
+    <div><dt>{% if renewal %}Renewed access ends{% else %}Premium ends{% endif %}</dt><dd>{{ payment.period_ends_at.strftime('%d %b %Y') }}</dd></div>
   </dl>
   <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
     <a class="btn btn-primary" href="{{ url_for('subscription_payments.payment_receipt', payment_id=payment.payment_id) }}">View receipt</a>
-    <a class="btn btn-outline-secondary" href="{{ url_for('projects.project_list') }}">Continue to projects</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('subscription_management.manage_subscription') if renewal else url_for('projects.project_list') }}">{% if renewal %}Back to my subscription{% else %}Continue to projects{% endif %}</a>
   </div>
 </section>
 {% endblock %}

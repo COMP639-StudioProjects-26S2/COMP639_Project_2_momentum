@@ -45,6 +45,7 @@ class SubscriptionManagementTests(unittest.TestCase):
         self.assertIn(b'href="/subscription/payments"', response.data)
         self.assertIn(b"Premium access is not active", response.data)
         self.assertNotIn(b"Request cancellation", response.data)
+        self.assertNotIn(b"Renew subscription", response.data)
 
     def test_trial_user_sees_expiry_without_cancellation_action(self):
         row = ("trial", TRIAL_START, TRIAL_END, None, None, None, None, None)
@@ -60,6 +61,7 @@ class SubscriptionManagementTests(unittest.TestCase):
         self.assertIn(b"Free Trial active", response.data)
         self.assertIn(b"01 Oct 2026", response.data)
         self.assertNotIn(b"Request cancellation", response.data)
+        self.assertNotIn(b"Renew subscription", response.data)
         with self.client.session_transaction() as session:
             self.assertEqual(session["subscription_status"], "trial")
 
@@ -71,7 +73,7 @@ class SubscriptionManagementTests(unittest.TestCase):
         connection, _ = self.connection(row)
         with patch("momentum.routes.subscription_management.get_db", return_value=connection):
             response = self.client.get("/subscription/manage")
-        for text in (b"Premium access active", b"Monthly", b"23 Sep 2026", b"23 Oct 2026", b"Active", b"Request cancellation"):
+        for text in (b"Premium access active", b"Monthly", b"23 Sep 2026", b"23 Oct 2026", b"Active", b"Renew subscription", b"Request cancellation"):
             self.assertIn(text, response.data)
 
     def test_scheduled_cancellation_shows_effective_date_without_action(self):
@@ -84,6 +86,7 @@ class SubscriptionManagementTests(unittest.TestCase):
             response = self.client.get("/subscription/manage")
         self.assertIn(b"Cancellation scheduled", response.data)
         self.assertIn(b"Premium access continues until 23 Oct 2026", response.data)
+        self.assertIn(b"Renew subscription", response.data)
         self.assertNotIn(b"Request cancellation", response.data)
 
     def test_premium_user_can_open_confirmation_page(self):

@@ -20,6 +20,7 @@ from flask import (
 from psycopg2 import IntegrityError
 
 from ..db import get_db
+from ..rewards import BORDERS
 from .auth import EMAIL_PATTERN
 
 
@@ -56,6 +57,7 @@ def profile_from_row(row):
         "description": row[5] or "",
         "profile_image_path": row[6],
         "timezone": row[7] if len(row) > 7 and row[7] else "Pacific/Auckland",
+        "border": row[8] if len(row) > 8 and row[8] in BORDERS else "default",
     }
 
 
@@ -71,7 +73,8 @@ def fetch_profile(cursor, user_id):
             last_name,
             description,
             profile_image_path,
-            timezone
+            timezone,
+            (SELECT equipped_border FROM reward_wallets rw WHERE rw.user_id = users.user_id)
         FROM users
         WHERE user_id = %s
         """,
@@ -216,6 +219,7 @@ def profile():
 
     # Keep the shared header in sync with the profile loaded from the database.
     session["has_profile_image"] = bool(current_profile["profile_image_path"])
+    session["profile_border"] = current_profile["border"]
 
     if request.method == "GET":
         return render_profile(

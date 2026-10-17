@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   </head>
   {% set current_endpoint = request.endpoint or '' %}
+  {% set nav_subscription_status = session.get('subscription_status', 'free') %}
   {% from "subscription/_tier_icon.html" import tier_icon %}
   {% set immersive_endpoints = ('home', 'auth.login') %}
   <body class="{% if current_endpoint in immersive_endpoints %}immersive-page{% else %}site-page{% endif %}">
@@ -78,31 +79,27 @@
                     type="button"
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
-                  >Export</button>
-                  <ul class="dropdown-menu dropdown-menu-end">
+                  >Reports</button>
+                  <ul class="dropdown-menu dropdown-menu-end reporting-dropdown">
+                    <li><span class="reporting-dropdown-label">Available to every plan</span></li>
                     <li>
                       <a class="dropdown-item{% if current_endpoint == 'reports.export_timesheet' %} active{% endif %}" href="{{ url_for('reports.export_timesheet') }}">
-                        <span class="dropdown-item-title">Project timesheets</span>
-                        <span class="dropdown-item-description">Choose projects and a date range</span>
-                      </a>
-                    </li>
-                    <li>
-                      <a class="dropdown-item{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.export_timesheet') }}">
-                        <span class="dropdown-item-title">My time entries</span>
-                        <span class="dropdown-item-description">Preview or download by timestamp</span>
-                      </a>
-                    </li>
-                    <li>
-                      <a class="dropdown-item{% if current_endpoint == 'timesheet_export.printable_timesheet' %} active{% endif %}" href="{{ url_for('timesheet_export.printable_timesheet') }}">
-                        <span class="dropdown-item-title">Printable timesheet</span>
-                        <span class="dropdown-item-description">Preview, print or download PDF</span>
+                        <span class="dropdown-item-heading">
+                          <span class="dropdown-item-title">Basic reports and CSV</span>
+                          <span class="report-access-badge report-access-all">All plans</span>
+                        </span>
+                        <span class="dropdown-item-description">Export your own entries by project and date</span>
                       </a>
                     </li>
                     <li><hr class="dropdown-divider"></li>
+                    <li><span class="reporting-dropdown-label">Advanced tools</span></li>
                     <li>
-                      <a class="dropdown-item{% if current_endpoint == 'reports.custom_reporting' %} active{% endif %}" href="{{ url_for('reports.custom_reporting') }}">
-                        <span class="dropdown-item-title">Custom reporting</span>
-                        <span class="dropdown-item-description">Trial and Premium plans</span>
+                      <a class="dropdown-item{% if current_endpoint in ('reports.custom_reporting', 'timesheet_export.printable_timesheet') %} active{% endif %}" href="{{ url_for('reports.custom_reporting') }}">
+                        <span class="dropdown-item-heading">
+                          <span class="dropdown-item-title">Custom Reporting</span>
+                          <span class="report-access-badge{% if nav_subscription_status in ('trial', 'premium') %} report-access-included{% else %} report-access-premium{% endif %}">{% if nav_subscription_status in ('trial', 'premium') %}Included{% else %}Trial / Premium{% endif %}</span>
+                        </span>
+                        <span class="dropdown-item-description">Custom fields, summaries, JSON and print-ready reports</span>
                       </a>
                     </li>
                   </ul>
@@ -118,14 +115,13 @@
 
                 <li class="nav-item">
                   <a
-                    class="nav-link{% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') or current_endpoint.startswith('subscription_management.') %} active{% endif %}"
+                    class="nav-link{% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') or (current_endpoint.startswith('subscription_management.') or current_endpoint.startswith('subscription_payments.')) %} active{% endif %}"
                     href="{{ url_for('subscription_plans.plans') }}"
                     {% if current_endpoint.startswith('subscription_plans.') or current_endpoint.startswith('subscription_purchase.') or current_endpoint.startswith('subscription_payments.') or current_endpoint.startswith('subscription_management.') %}aria-current="page"{% endif %}
                   >Pricing</a>
                 </li>
 
 
-                {% set nav_subscription_status = session.get('subscription_status', 'free') %}
                 <li class="nav-item subscription-tier-nav" aria-label="Account plan: {{ nav_subscription_status | title }}">
                   <span class="subscription-tier-indicator subscription-tier-{{ nav_subscription_status }}">
                     {{ tier_icon(nav_subscription_status) }}
@@ -156,19 +152,13 @@
                     {% endif %}
                     <span class="account-name">{{ session.get('username') }}</span>
                   </button>
-                  <ul class="dropdown-menu dropdown-menu-end">
-                    <li class="account-summary">
-                      <span class="small text-muted">Signed in as</span>
-                      <strong>{{ session.get('username') }}</strong>
-                    </li>
-                    <li><hr class="dropdown-divider"></li>
+                  <ul class="dropdown-menu dropdown-menu-end account-dropdown" aria-label="Account actions">
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint == 'profile.profile' %} active{% endif %}" href="{{ url_for('profile.profile') }}">My profile</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('metrics.') %} active{% endif %}" href="{{ url_for('metrics.index') }}">My metrics</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('labels.') %} active{% endif %}" href="{{ url_for('labels.index') }}">My labels</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint in ('tracking_goals.settings', 'tracking_goals.progress', 'achievement_catalogue.catalogue') %} active{% endif %}" href="{{ url_for('tracking_goals.progress') }}">Achievement</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('rewards.') %} active{% endif %}" href="{{ url_for('rewards.shop') }}">Reward shop</a></li>
-                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_management.') %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
-                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('subscription_payments.') %} active{% endif %}" href="{{ url_for('subscription_payments.payment_history') }}">Payment history</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if (current_endpoint.startswith('subscription_management.') or current_endpoint.startswith('subscription_payments.')) %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single" href="{{ url_for('auth.logout') }}">Log out</a></li>
                   </ul>
@@ -186,6 +176,20 @@
     </header>
     {% endif %}
     <main class="{% if current_endpoint in immersive_endpoints %}immersive-main{% else %}container py-4{% endif %}">
+      {% if subscription_expiry_reminder %}
+      <aside class="alert alert-warning d-flex flex-wrap align-items-center gap-3" aria-label="Subscription expiry reminder">
+        <div class="flex-grow-1">
+          <strong>Your {{ subscription_expiry_reminder.plan }} subscription expires on {{ subscription_expiry_reminder.date }}.</strong>
+          Your account will return to the Free tier and paid features will no longer be available.
+          <a href="{{ url_for('subscription_management.manage_subscription') }}" class="alert-link">Manage subscription</a>
+        </div>
+        <form method="post" action="{{ url_for('subscription_management.dismiss_expiry_reminder') }}">
+          <input type="hidden" name="token" value="{{ session.get('subscription_reminder_token') }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-outline-dark btn-sm" type="submit" aria-label="Dismiss subscription reminder for this login session">Dismiss</button>
+        </form>
+      </aside>
+      {% endif %}
       {% set time_view_endpoints = (
         'time_entries.overall_timeline',
         'time_entries.project_time_summary',
@@ -194,7 +198,8 @@
       {% set export_view_endpoints = (
         'reports.export_timesheet',
         'timesheet_export.export_timesheet',
-        'timesheet_export.printable_timesheet'
+        'timesheet_export.printable_timesheet',
+        'reports.custom_reporting'
       ) %}
 
       {% if current_endpoint in time_view_endpoints %}
@@ -218,20 +223,15 @@
       {% elif current_endpoint in export_view_endpoints %}
         <nav class="view-tabs" aria-label="Export views">
           <a
-            class="view-tab{% if current_endpoint == 'reports.export_timesheet' %} active{% endif %}"
+            class="view-tab{% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet') %} active{% endif %}"
             href="{{ url_for('reports.export_timesheet') }}"
-            {% if current_endpoint == 'reports.export_timesheet' %}aria-current="page"{% endif %}
-          >Project timesheets</a>
+            {% if current_endpoint in ('reports.export_timesheet', 'timesheet_export.export_timesheet') %}aria-current="page"{% endif %}
+          >Basic exports</a>
           <a
-            class="view-tab{% if current_endpoint == 'timesheet_export.export_timesheet' %} active{% endif %}"
-            href="{{ url_for('timesheet_export.export_timesheet') }}"
-            {% if current_endpoint == 'timesheet_export.export_timesheet' %}aria-current="page"{% endif %}
-          >My time entries</a>
-          <a
-            class="view-tab{% if current_endpoint == 'timesheet_export.printable_timesheet' %} active{% endif %}"
-            href="{{ url_for('timesheet_export.printable_timesheet') }}"
-            {% if current_endpoint == 'timesheet_export.printable_timesheet' %}aria-current="page"{% endif %}
-          >Printable</a>
+            class="view-tab{% if current_endpoint in ('reports.custom_reporting', 'timesheet_export.printable_timesheet') %} active{% endif %}"
+            href="{{ url_for('reports.custom_reporting') }}"
+            {% if current_endpoint in ('reports.custom_reporting', 'timesheet_export.printable_timesheet') %}aria-current="page"{% endif %}
+          >Custom Reporting{% if nav_subscription_status not in ('trial', 'premium') %}<span class="report-tab-badge">Premium</span>{% endif %}</a>
         </nav>
       {% endif %}
 

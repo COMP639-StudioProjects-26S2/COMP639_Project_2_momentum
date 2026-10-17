@@ -21,6 +21,9 @@ For a task context, add practical scheduling advice based only on the supplied
 target, deadline, and official estimates. Use plain English, no heading, no
 markdown table, and no more than 120 words. Never claim certainty."""
 
+# This allowlist is the privacy boundary. Rebuilding the payload here prevents
+# identity, account, task text, and raw database rows from reaching the model;
+# the prompt is not relied on to remove sensitive fields.
 SAFE_SUMMARY_FIELDS = (
     "target_quantity",
     "history_scope",

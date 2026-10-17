@@ -1,6 +1,6 @@
 """Reward shop authorization, pricing, rendering and transactional safeguards."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +21,23 @@ class RewardTests(unittest.TestCase):
             session["user_id"] = 7
             session["username"] = "steady"
             session["reward_csrf"] = "test-token"
+
+    def test_login_preserves_border_and_subscription_reminder(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        expiry = datetime.now(timezone.utc) + timedelta(days=3)
+        cursor.fetchone.return_value = (
+            7, "steady", "hashed-password", "Pacific/Auckland", None,
+            "premium", None, expiry, None, None, expiry, "gold",
+        )
+        with patch("momentum.routes.auth.get_db", return_value=connection), patch(
+            "momentum.routes.auth.check_password_hash", return_value=True
+        ):
+            response = self.client.post('/login', data={"username": "steady", "password": "test"})
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as state:
+            self.assertEqual(state["profile_border"], "gold")
+            self.assertEqual(state["subscription_reminder_dismissed_for"], expiry.isoformat())
 
     def test_shop_requires_login(self):
         self.assertEqual(self.client.get("/rewards/").status_code, 302)

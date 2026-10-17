@@ -57,7 +57,7 @@ class CustomReportingAccessTests(unittest.TestCase):
 
             self.assertEqual(response.status_code, 200)
             self.assertIn(b"Custom Reporting is locked", response.data)
-            self.assertIn(b"Free accounts cannot use Custom Reporting", response.data)
+            self.assertIn(b"View Premium features and plans", response.data)
             self.assertIn(b' href="/subscription/plans"', response.data)
             self.assertNotIn(b"Custom Reporting is available", response.data)
 

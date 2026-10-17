@@ -291,6 +291,8 @@ def create_task(project_id):
         with connection.cursor() as cursor:
             # The membership check above determines eligibility; this insert keeps
             # creator identity on the server rather than trusting form input.
+            # The task and optional Metric target are committed together so a
+            # failed target validation cannot leave a partial task behind.
             cursor.execute(
                 """
                 INSERT INTO todo_tasks (
@@ -398,6 +400,8 @@ def edit_task(project_id, task_id):
                     400,
                 )
 
+            # Task details, assignment, and optional Metric target are committed
+            # together so responsibility and planning data cannot drift apart.
             cursor.execute(
                 """
                 UPDATE todo_tasks

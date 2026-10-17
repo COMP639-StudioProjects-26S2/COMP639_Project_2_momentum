@@ -131,6 +131,7 @@ def login():
                    u.profile_image_path, subscription_tier_at(u.user_id),
                    us.trial_ends_at, us.period_ends_at,
                    latest_achievement.name, latest_achievement.icon_path,
+                   us.expiry_reminder_dismissed_for,
                    (SELECT equipped_border FROM reward_wallets rw WHERE rw.user_id = u.user_id)
             FROM users u
             LEFT JOIN user_subscriptions us ON us.user_id = u.user_id
@@ -156,7 +157,7 @@ def login():
         session["username"] = user[1]
         session["timezone"] = user[3] if len(user) > 3 and user[3] else "Pacific/Auckland"
         session["has_profile_image"] = bool(len(user) > 4 and user[4])
-        session["profile_border"] = user[10] if len(user) > 10 and user[10] in BORDERS else "default"
+        session["profile_border"] = user[11] if len(user) > 11 and user[11] in BORDERS else "default"
         status = user[5] if len(user) > 5 else "free"
         if status == "trial":
             expires_at = user[6] if len(user) > 6 else None
@@ -164,7 +165,8 @@ def login():
             expires_at = user[7] if len(user) > 7 else None
         else:
             expires_at = None
-        store_subscription_session(status, expires_at)
+        reminder_dismissed_for = user[10] if len(user) > 10 else None
+        store_subscription_session(status, expires_at, reminder_dismissed_for)
         if len(user) > 9 and user[8] and user[9]:
             session["recent_achievement"] = {
                 "name": user[8],

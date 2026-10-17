@@ -4,169 +4,186 @@
 {% block title %}Custom Reporting | Momentum{% endblock %}
 
 {% block content %}
+{% if not feature_locked %}
+  <header class="custom-report-heading mb-4">
+    <div>
+      <h1>Custom Reporting</h1>
+      <p>Build detailed or summarised reports, then export, print, or save them as PDF.</p>
+    </div>
+  </header>
+  <aside class="custom-report-print-prompt mb-4" aria-labelledby="printable-timesheet-prompt">
+    <div>
+      <h2 id="printable-timesheet-prompt">Want a printable timesheet?</h2>
+      <p>Choose your columns and layout, then print it or download a PDF.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('timesheet_export.printable_timesheet') }}">Create printable timesheet</a>
+  </aside>
+{% endif %}
+
 {% if feature_locked %}
-<section class="app-panel app-panel-wide time-content-panel text-center py-5" aria-labelledby="custom-reporting-locked-title">
-    <p class="display-5 mb-3" aria-hidden="true">&#128274;</p>
-    <h1 class="mb-2" id="custom-reporting-locked-title">Custom Reporting is locked</h1>
-    <p class="text-muted mx-auto mb-4" style="max-width: 42rem;">
-        Free accounts cannot use Custom Reporting. Start a Trial or upgrade to Premium to build flexible reports and custom exports.
-    </p>
-    <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Trial and Premium plans</a>
+<section class="report-access-stack" aria-labelledby="custom-reporting-locked-title">
+  <article class="report-lock-card">
+    <h2 id="custom-reporting-locked-title">Custom Reporting is locked</h2>
+
+    <section class="custom-report-locked-preview" aria-labelledby="custom-report-preview-title">
+      <h3 id="custom-report-preview-title">See what you can do</h3>
+      <div class="custom-report-preview-grid">
+        <div class="custom-report-feature-preview">
+          <div class="custom-report-feature-trigger"><span><strong>Custom fields</strong><small>Choose what appears</small></span><span class="custom-report-preview-action">Preview</span></div>
+          <div class="custom-report-feature-popover">
+            <img src="{{ url_for('static', filename='images/reporting/custom-fields-preview.svg') }}" alt="Custom report field selection and table preview">
+          </div>
+        </div>
+        <div class="custom-report-feature-preview custom-report-feature-preview-center">
+          <div class="custom-report-feature-trigger"><span><strong>Daily summaries</strong><small>Group recorded time</small></span><span class="custom-report-preview-action">Preview</span></div>
+          <div class="custom-report-feature-popover">
+            <img src="{{ url_for('static', filename='images/reporting/daily-summary-preview.svg') }}" alt="Daily totals grouped by project preview">
+          </div>
+        </div>
+        <div class="custom-report-feature-preview custom-report-feature-preview-right">
+          <div class="custom-report-feature-trigger"><span><strong>Flexible formats</strong><small>CSV, JSON, print or PDF</small></span><span class="custom-report-preview-action">Preview</span></div>
+          <div class="custom-report-feature-popover">
+            <img src="{{ url_for('static', filename='images/reporting/export-format-preview.svg') }}" alt="CSV and JSON report export preview">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="custom-report-upgrade">
+      <h3>Want to customise your report?</h3>
+      <a class="btn btn-primary" href="{{ url_for('subscription_plans.plans') }}">View Premium features and plans</a>
+    </div>
+  </article>
+
+  <article class="report-basic-link">
+    <div>
+      <h2>Need a standard CSV?</h2>
+      <p>Basic reports are included with the Free plan.</p>
+    </div>
+    <a class="btn btn-outline-primary" href="{{ url_for('reports.export_timesheet') }}">Open Basic reports</a>
+  </article>
 </section>
 {% else %}
-<section class="time-page-hero mb-4">
-    <p class="time-page-eyebrow mb-2">Custom reporting</p>
-    <h1 class="mb-2">Build a report around your work</h1>
-    <p class="text-muted mb-0">Export individual entries or summarise tracked duration by calendar day.</p>
-</section>
+<section class="app-panel app-panel-wide time-content-panel report-builder-panel mb-4" aria-labelledby="custom-reporting-heading">
+  {% if errors %}<div class="alert alert-danger" role="alert"><ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
 
-<section class="app-panel app-panel-wide time-content-panel mb-4" aria-labelledby="custom-reporting-heading">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-        <div>
-            <h2 class="h4 mb-1" id="custom-reporting-heading">Custom Reporting</h2>
-            <p class="mb-0 text-muted">Available with your {{ subscription_tier|title }} access.</p>
-        </div>
-        <span class="badge rounded-pill text-bg-primary">{{ subscription_tier|title }}</span>
-    </div>
+  <form method="POST" id="customExportForm" data-report-initial-step="{% if preview_entries is not none %}3{% else %}1{% endif %}">
+    <nav class="report-wizard-progress" aria-label="Custom Reporting steps">
+      <button type="button" data-report-go="1"><span>1</span>Data</button>
+      <button type="button" data-report-go="2"><span>2</span>Report</button>
+      <button type="button" data-report-go="3"><span>3</span>Export</button>
+    </nav>
+    <fieldset class="report-builder-section" data-report-step="1">
+      <legend class="report-builder-heading" id="custom-reporting-heading">
+        <span class="report-builder-step">1</span>
+        <span><strong>Date range and projects</strong></span>
+      </legend>
+      <div class="row g-3 report-date-fields mb-3">
+        <div class="col-12 col-md-6"><label for="start_date" class="form-label">Start date</label><input type="date" class="form-control" id="start_date" name="start_date" value="{{ form_values.start_date }}" required></div>
+        <div class="col-12 col-md-6"><label for="end_date" class="form-label">End date</label><input type="date" class="form-control" id="end_date" name="end_date" value="{{ form_values.end_date }}" required></div>
+      </div>
 
-    {% if errors %}
-    <div class="alert alert-danger" role="alert"><ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
-    {% endif %}
+      <div class="basic-export-project-list custom-report-project-list">
+        {% for project in projects %}
+          <label class="basic-export-project">
+            <input class="form-check-input custom-project-checkbox" type="checkbox" name="project_ids" value="{{ project[0] }}" id="custom_project_{{ project[0] }}"{% if project[0]|string in form_values.project_ids %} checked{% endif %}>
+            <span>{{ project_path(project[1], true) }}{% if project[2] %}<small class="report-project-archived">Archived</small>{% endif %}</span>
+          </label>
+        {% else %}
+          <div class="reporting-empty-state">You do not have any projects available for custom export.</div>
+        {% endfor %}
+      </div>
+      <label class="report-option-card mt-3" for="customIncludeSubprojects">
+        <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="customIncludeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
+        <span><strong>Include accessible sub-projects</strong><small>Hierarchy paths appear in previews and downloaded CSV or JSON files.</small></span>
+      </label>
+      {% if available_labels %}
+        <section class="report-output-card mt-3" aria-labelledby="custom-label-filter-heading">
+          <h3 id="custom-label-filter-heading">Filter by labels</h3>
+          <p>Optional. Matches entries with any selected label.</p>
+          <div class="report-checkbox-grid report-label-options">
+            {% for label in available_labels %}
+              <label>
+                <input class="form-check-input" type="checkbox" name="label_ids" value="{{ label.label_id }}" id="label_{{ label.label_id }}"{% if label.label_id|string in form_values.label_ids %} checked{% endif %}>
+                <span>{{ label.name }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+      <div class="report-wizard-next"><button type="button" class="btn btn-primary" data-report-next="2">Continue</button></div>
+    </fieldset>
 
-    <form method="POST" id="customExportForm">
-        <div class="row g-3 mb-4">
-            <div class="col-sm-6">
-                <label for="start_date" class="form-label fw-bold">Start date</label>
-                <input type="date" class="form-control" id="start_date" name="start_date" value="{{ form_values.start_date }}" required>
-            </div>
-            <div class="col-sm-6">
-                <label for="end_date" class="form-label fw-bold">End date</label>
-                <input type="date" class="form-control" id="end_date" name="end_date" value="{{ form_values.end_date }}" required>
-            </div>
-        </div>
+    <fieldset class="report-builder-section" data-report-step="2">
+      <legend class="report-builder-heading">
+        <span class="report-builder-step">2</span>
+        <span><strong>Report setup</strong></span>
+      </legend>
+      <div class="report-choice-grid">
+        <label class="report-choice-card">
+          <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="detailed" id="summary_detailed"{% if form_values.summarisation == "detailed" %} checked{% endif %}>
+          <span><strong>Individual entries</strong><small>Choose which fields appear for each Time Entry.</small></span>
+        </label>
+        <label class="report-choice-card">
+          <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="daily" id="summary_daily"{% if form_values.summarisation == "daily" %} checked{% endif %}>
+          <span><strong>Daily totals</strong><small>Combine duration by date and optional groups.</small></span>
+        </label>
+      </div>
 
-        <fieldset class="mb-4">
-            <legend class="form-label fw-bold">Projects to include</legend>
-            <p class="form-text mt-0">Only projects where you are an owner or collaborator are shown. Archived projects remain exportable.</p>
-            <div class="card border"><div class="card-body" style="max-height: 250px; overflow-y: auto;">
-                {% for project in projects %}
-                <div class="form-check mb-2">
-                    <input class="form-check-input custom-project-checkbox" type="checkbox" name="project_ids" value="{{ project[0] }}" id="custom_project_{{ project[0] }}"{% if project[0]|string in form_values.project_ids %} checked{% endif %}>
-                    <label class="form-check-label" for="custom_project_{{ project[0] }}">{{ project_path(project[1], true) }}{% if project[2] %} <span class="badge text-bg-secondary ms-1">Archived</span>{% endif %}</label>
-                </div>
-                {% else %}
-                <p class="text-muted mb-0">You do not have any projects available for custom export.</p>
-                {% endfor %}
-            </div></div>
-        </fieldset>
+      <div class="report-output-options report-output-options-single mt-3">
+        <section id="summary-groups" class="report-output-card" aria-labelledby="group-fields-heading">
+          <h3 id="group-fields-heading">Group daily totals by</h3>
+          <p>No selection produces one total per calendar day.</p>
+          <div class="report-checkbox-grid">
+            {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User"), ("labels", "Labels")) %}
+              <label><input class="form-check-input custom-group-checkbox" type="checkbox" name="group_by" value="{{ field_key }}" id="group_{{ field_key }}"{% if field_key in form_values.group_by %} checked{% endif %}><span>{{ label }}</span></label>
+            {% endfor %}
+          </div>
+        </section>
 
-        <div class="form-check mb-4">
-            <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="customIncludeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
-            <label class="form-check-label" for="customIncludeSubprojects">Include accessible sub-projects of selected projects</label>
-            <div class="form-text">Hierarchy paths are used in previews and downloaded CSV or JSON files.</div>
-        </div>
+        <section id="detailed-fields" class="report-output-card" aria-labelledby="detail-fields-heading">
+          <h3 id="detail-fields-heading">Fields for individual entries</h3>
+          <p id="field-help">Select the fields to include in each entry.</p>
+          <div class="report-checkbox-grid report-checkbox-grid-fields">
+            {% for field_key, field in export_fields.items() %}
+              <label><input class="form-check-input custom-field-checkbox" type="checkbox" name="fields" value="{{ field_key }}" id="field_{{ field_key }}"{% if field_key in form_values.fields %} checked{% endif %}><span>{{ field.label }}</span></label>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+      <div class="report-wizard-next"><button type="button" class="btn btn-primary" data-report-next="3">Continue</button></div>
+    </fieldset>
 
-        <fieldset class="mb-4">
-            <legend class="form-label fw-bold">How to summarise the data</legend>
-            <div class="card border"><div class="card-body">
-                <div class="form-check mb-2">
-                    <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="detailed" id="summary_detailed"{% if form_values.summarisation == "detailed" %} checked{% endif %}>
-                    <label class="form-check-label" for="summary_detailed"><strong>Individual entries</strong><br><span class="text-muted small">No aggregation; use the selected export fields below.</span></label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input custom-summarisation" type="radio" name="summarisation" value="daily" id="summary_daily"{% if form_values.summarisation == "daily" %} checked{% endif %}>
-                    <label class="form-check-label" for="summary_daily"><strong>Daily totals</strong><br><span class="text-muted small">Combine duration by calendar day and optional grouping fields.</span></label>
-                </div>
-            </div></div>
-        </fieldset>
-
-        <fieldset class="mb-4" id="summary-groups">
-            <legend class="form-label fw-bold">Group daily totals by</legend>
-            <p class="form-text mt-0">Optional. With no grouping selected, the report contains one total per calendar day.</p>
-            <div class="card border"><div class="card-body"><div class="row g-2">
-                {% for field_key, label in (("project", "Project"), ("activity", "Activity"), ("user", "User")) %}
-                <div class="col-sm-4"><div class="form-check">
-                    <input class="form-check-input custom-group-checkbox" type="checkbox" name="group_by" value="{{ field_key }}" id="group_{{ field_key }}"{% if field_key in form_values.group_by %} checked{% endif %}>
-                    <label class="form-check-label" for="group_{{ field_key }}">{{ label }}</label>
-                </div></div>
-                {% endfor %}
-            </div></div></div>
-        </fieldset>
-
-        <fieldset class="mb-4" id="detailed-fields">
-            <legend class="form-label fw-bold">Fields to include</legend>
-            <p class="form-text mt-0" id="field-help">Used for individual entries. Daily totals always contain Date, every selected grouping field, and Duration.</p>
-            <div class="card border"><div class="card-body">
-                <div class="row g-2">
-                    {% for field_key, field in export_fields.items() %}
-                    <div class="col-sm-6 col-lg-4">
-                        <div class="form-check">
-                            <input class="form-check-input custom-field-checkbox" type="checkbox" name="fields" value="{{ field_key }}" id="field_{{ field_key }}"{% if field_key in form_values.fields %} checked{% endif %}>
-                            <label class="form-check-label" for="field_{{ field_key }}">{{ field.label }}</label>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div></div>
-        </fieldset>
-
-        <div class="mb-4">
-            <label for="export_format" class="form-label fw-bold">File format</label>
-            <select class="form-select" id="export_format" name="export_format">
-                <option value="csv"{% if form_values.export_format == "csv" %} selected{% endif %}>CSV</option>
-                <option value="json"{% if form_values.export_format == "json" %} selected{% endif %}>JSON</option>
-            </select>
-        </div>
-
-        <details class="card border mb-4">
-            <summary class="card-header fw-semibold">JSON structure and example</summary>
-            <div class="card-body">
-                <p>JSON downloads contain report settings in <code>report</code> and exported rows in <code>data</code>. Dates use <code>YYYY-MM-DD</code>, timestamps use ISO 8601 such as <code>2026-10-01T09:00:00</code>, and duration is a JSON number measured in decimal hours.</p>
-                <pre class="bg-light border rounded p-3 mb-0"><code>{
-  "report": {
-    "summarisation": "daily",
-    "group_by": ["project"],
-    "fields": ["date", "project", "duration"],
-    "duration_unit": "decimal_hours"
-  },
-  "data": [
-    {"date": "2026-10-01", "project": "Alpha", "duration": 1.5}
-  ]
-}</code></pre>
-            </div>
-        </details>
-
-        <div class="export-form-primary-actions">
-            <button type="submit" name="action" value="preview" class="btn btn-outline-primary">Preview selected data</button>
-            <button type="submit" name="action" value="download" class="btn btn-primary">Download custom report</button>
-        </div>
-    </form>
+    <fieldset class="report-builder-section report-builder-final" data-report-step="3">
+      <legend class="report-builder-heading">
+        <span class="report-builder-step">3</span>
+        <span><strong>Export</strong></span>
+      </legend>
+      <div class="report-format-row">
+        <div><label for="export_format" class="form-label">File format</label><select class="form-select" id="export_format" name="export_format"><option value="csv"{% if form_values.export_format == "csv" %} selected{% endif %}>CSV</option><option value="json"{% if form_values.export_format == "json" %} selected{% endif %}>JSON</option></select></div>
+        <details class="report-json-help"><summary>JSON structure and example</summary><p>JSON includes report settings and a <code>"data"</code> array. Dates use <code>YYYY-MM-DD</code>, timestamps use ISO 8601, and duration uses decimal hours.</p></details>
+      </div>
+      <div class="export-form-primary-actions mt-3"><button type="submit" name="action" value="preview" class="btn btn-outline-primary">Preview selected data</button><button type="submit" name="action" value="download" class="btn btn-primary">Download custom report</button></div>
+    </fieldset>
+  </form>
 </section>
 
 {% if preview_entries is not none %}
-<section class="app-panel app-panel-wide time-content-panel" aria-labelledby="preview-heading">
-    <h2 class="h4 mb-3" id="preview-heading">Report preview</h2>
-    <p class="text-muted small mb-3">Project levels run from the top-level project to the selected project.</p>
-    {% if preview_entries %}
+<section class="app-panel app-panel-wide time-content-panel" id="customReportPreview" aria-labelledby="preview-heading">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div><p class="time-page-eyebrow mb-1">Custom report preview</p><h2 class="h4 mb-0" id="preview-heading">Report preview</h2></div>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge rounded-pill text-bg-primary">{{ preview_entries|length }} row{% if preview_entries|length != 1 %}s{% endif %}</span>
+      <button class="btn btn-sm btn-outline-secondary" type="button" id="closeCustomReportPreview">Close preview</button>
+    </div>
+  </div>
+  <p class="text-muted small mb-3">Project levels run from the top-level project to the selected project.</p>
+  {% if preview_entries %}
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr>{% for label in output_labels %}{% set field = selected_fields[loop.index0] %}{% if field == "project" %}<th>Project</th><th>Level 2</th><th>Level 3</th><th>Level 4</th>{% else %}<th{% if field == "duration" %} class="text-end"{% endif %}>{{ label }}</th>{% endif %}{% endfor %}</tr></thead>
-        <tbody>
-          {% for entry in preview_entries %}<tr>
-            {% for value in entry %}
-              {% set field = selected_fields[loop.index0] %}
-              {% if field == "project" %}
-                {% set levels = value.split(' / ') if value else [] %}
-                {% for level in range(4) %}<td>{% if level < levels|length %}<span class="{% if level == 0 %}report-project-path-current{% else %}report-project-path-level{% endif %}">{{ levels[level] }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endfor %}
-              {% else %}
-                <td{% if field in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif field == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>
-              {% endif %}
-            {% endfor %}
-          </tr>{% endfor %}
-        </tbody>
+      <thead class="table-light"><tr>{% for label in output_labels %}{% set field = selected_fields[loop.index0] %}{% if field == "project" %}<th>Project</th><th>Level 2</th><th>Level 3</th><th>Level 4</th>{% else %}<th{% if field == "duration" %} class="text-end"{% endif %}>{{ label }}</th>{% endif %}{% endfor %}</tr></thead>
+      <tbody>{% for entry in preview_entries %}<tr>{% for value in entry %}{% set field = selected_fields[loop.index0] %}{% if field == "project" %}{% set levels = value.split(' / ') if value else [] %}{% for level in range(4) %}<td>{% if level < levels|length %}<span class="{% if level == 0 %}report-project-path-current{% else %}report-project-path-level{% endif %}">{{ levels[level] }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endfor %}{% else %}<td{% if field in ("date", "start_time", "end_time") %} class="text-nowrap"{% elif field == "duration" %} class="text-end"{% endif %}>{{ value if value is not none and value != "" else "—" }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}
-    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce an empty data set with the selected report settings.</div>
-    {% endif %}
+  {% else %}<div class="alert alert-info mb-0" role="status">No time entries match the selected projects and date range. Downloading the report will produce an empty data set with the selected report settings.</div>{% endif %}
 </section>
 {% endif %}
 {% endif %}
@@ -175,22 +192,119 @@
 {% block scripts %}
 <script>
   (() => {
+    const form = document.getElementById('customExportForm');
     const modes = document.querySelectorAll('.custom-summarisation');
     const groups = document.querySelectorAll('.custom-group-checkbox');
     const fields = document.querySelectorAll('.custom-field-checkbox');
     const fieldHelp = document.getElementById('field-help');
+    const groupPanel = document.getElementById('summary-groups');
+    const detailPanel = document.getElementById('detailed-fields');
+    const previewPanel = document.getElementById('customReportPreview');
+    const closePreview = document.getElementById('closeCustomReportPreview');
+    if (!form || !modes.length || !fieldHelp) return;
+
+    function clearStalePreview() {
+      // Once report inputs change, the previous server-rendered result no
+      // longer describes the form and should not remain visible.
+      if (!previewPanel || previewPanel.hidden) return;
+      previewPanel.hidden = true;
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    if (closePreview) closePreview.addEventListener('click', clearStalePreview);
 
     function updateCompatibleFields() {
       const daily = document.getElementById('summary_daily').checked;
       groups.forEach(input => { input.disabled = !daily; });
       fields.forEach(input => { input.disabled = daily; });
+      groupPanel.hidden = !daily;
+      detailPanel.hidden = daily;
       fieldHelp.textContent = daily
-        ? 'Detailed fields are unavailable for daily totals. The output contains Date, every selected grouping field, and Duration.'
-        : 'Only checked fields appear in the individual-entry preview and downloaded file.';
+        ? 'Detailed fields are unavailable for daily totals. The output uses Date, selected groups, and Duration.'
+        : 'Select the fields to include in each entry.';
     }
 
     modes.forEach(input => input.addEventListener('change', updateCompatibleFields));
     updateCompatibleFields();
+
+    const steps = Array.from(form.querySelectorAll('[data-report-step]'));
+    const progressButtons = Array.from(form.querySelectorAll('[data-report-go]'));
+    const nextButtons = Array.from(form.querySelectorAll('[data-report-next]'));
+    const errorAlert = document.querySelector('.report-builder-panel .alert-danger');
+    // Keep every fieldset visible when JavaScript is unavailable or the server
+    // returns validation errors; the wizard is only progressive enhancement.
+    if (steps.length !== 3 || errorAlert) return;
+
+    form.classList.add('report-wizard-enabled');
+    let currentStep = Number(form.dataset.reportInitialStep || 1);
+    let highestUnlocked = currentStep;
+
+    function stepOneComplete() {
+      const start = form.querySelector('#start_date').value;
+      const end = form.querySelector('#end_date').value;
+      const projectSelected = Array.from(form.querySelectorAll('.custom-project-checkbox')).some(input => input.checked);
+      return Boolean(start && end && projectSelected);
+    }
+
+    function stepTwoComplete() {
+      const selectedMode = Array.from(modes).find(input => input.checked);
+      if (!selectedMode) return false;
+      if (selectedMode.value === 'daily') return true;
+      return Array.from(fields).some(input => input.checked);
+    }
+
+    function updateContinueButtons() {
+      const checks = {1: stepOneComplete(), 2: stepTwoComplete()};
+      nextButtons.forEach(button => {
+        const sourceStep = Number(button.dataset.reportNext) - 1;
+        button.disabled = !checks[sourceStep];
+      });
+    }
+
+    function showStep(stepNumber, shouldScroll = false) {
+      currentStep = stepNumber;
+      steps.forEach(step => {
+        step.hidden = Number(step.dataset.reportStep) !== stepNumber;
+      });
+      progressButtons.forEach(button => {
+        const buttonStep = Number(button.dataset.reportGo);
+        button.disabled = buttonStep > highestUnlocked;
+        button.classList.toggle('active', buttonStep === stepNumber);
+        if (buttonStep === stepNumber) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+      });
+      updateContinueButtons();
+      if (shouldScroll) form.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
+    nextButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.disabled) return;
+        const nextStep = Number(button.dataset.reportNext);
+        highestUnlocked = Math.max(highestUnlocked, nextStep);
+        showStep(nextStep, true);
+      });
+    });
+
+    progressButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        const targetStep = Number(button.dataset.reportGo);
+        if (targetStep <= highestUnlocked) showStep(targetStep, true);
+      });
+    });
+
+    form.querySelectorAll('input, select').forEach(input => {
+      input.addEventListener('input', () => {
+        updateContinueButtons();
+        clearStalePreview();
+      });
+      input.addEventListener('change', () => {
+        updateContinueButtons();
+        clearStalePreview();
+      });
+    });
+
+    showStep(currentStep);
   })();
 </script>
 {% endblock %}

@@ -3,13 +3,19 @@
 {% block title %}My project summary | Momentum{% endblock %}
 
 {% block content %}
-  <section class="time-page-hero mb-4">
-    <p class="time-page-eyebrow mb-2">Personal time</p>
-    <h1 class="mb-2">My project summary</h1>
-    <p class="text-muted mb-0">
-      See how much time you have tracked across projects you currently own or
-      collaborate on.
-    </p>
+  <section class="time-page-hero workspace-hero workspace-hero-summary mb-4">
+    <div>
+      <p class="time-page-eyebrow mb-2">Personal time</p>
+      <h1 class="mb-2">My project summary</h1>
+      <p class="text-muted mb-0">
+        See how much time you have tracked across projects you currently own or
+        collaborate on.
+      </p>
+    </div>
+    <div class="workspace-hero-actions">
+      <span class="workspace-hero-stat"><strong>{{ projects|length }}</strong> project{% if projects|length != 1 %}s{% endif %}</span>
+      <a class="btn btn-primary" href="{{ url_for('time_entries.overall_timeline') }}">View timeline</a>
+    </div>
   </section>
 
   {% if projects %}

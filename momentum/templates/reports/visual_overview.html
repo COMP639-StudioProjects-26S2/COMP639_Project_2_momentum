@@ -3,10 +3,16 @@
 {% block title %}Daily time by project | Momentum{% endblock %}
 
 {% block content %}
-<section class="time-page-hero mb-4">
-  <p class="time-page-eyebrow mb-2">Visual report</p>
-  <h1 class="mb-2">Daily time by project</h1>
-  <p class="text-muted mb-0">See where your time goes and compare project effort across each day.</p>
+<section class="time-page-hero workspace-hero workspace-hero-report mb-4">
+  <div>
+    <p class="time-page-eyebrow mb-2">Visual report</p>
+    <h1 class="mb-2">Daily time by project</h1>
+    <p class="text-muted mb-0">See where your time goes and compare project effort across each day.</p>
+  </div>
+  <div class="workspace-hero-actions">
+    <span class="workspace-hero-stat"><strong>{{ datasets|length }}</strong> project{% if datasets|length != 1 %}s{% endif %}</span>
+    <a class="btn btn-primary" href="#filterForm">Update report</a>
+  </div>
 </section>
 
 <section class="app-panel app-panel-wide time-content-panel visual-report-panel mb-4">

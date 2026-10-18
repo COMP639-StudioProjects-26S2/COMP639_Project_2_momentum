@@ -1,132 +1,144 @@
 {% extends "base.html" %}
 {% from "reports/_project_path.html" import project_path %}
 
-{% block title %}Export Timesheet | Momentum{% endblock %}
+{% block title %}Basic reports and CSV | Momentum{% endblock %}
 
 {% block content %}
-<section class="time-page-hero mb-4">
-    <p class="time-page-eyebrow mb-2">Project timesheets</p>
-    <h1 class="mb-2">Export timesheet</h1>
-    <p class="text-muted mb-0">Select projects and a date range to download your time tracker entries as a CSV file.</p>
-    <p class="form-text mb-0">Free accounts can export one project for any inclusive period of up to 31 calendar days. Trial and Premium accounts have no export limit.</p>
-</section>
+<header class="custom-report-heading mb-4">
+  <div>
+    <h1>Basic reports</h1>
+    <p>Choose a period and projects, then preview or download your Time Entries as CSV.</p>
+  </div>
+</header>
 
-<section class="app-panel app-panel-wide time-content-panel mb-4">
-            <form method="POST" id="exportForm">
-                
-                <!-- Date Selection -->
-                <div class="row g-3 mb-4">
-                    <div class="col-6">
-                        <label for="start_date" class="form-label fw-bold">Start date</label>
-                        <input type="date" class="form-control" id="start_date" name="start_date" value="{{ form_values.start_date }}" required>
-                    </div>
-                    <div class="col-6">
-                        <label for="end_date" class="form-label fw-bold">End date</label>
-                        <input type="date" class="form-control" id="end_date" name="end_date" value="{{ form_values.end_date }}" required>
-                    </div>
-                </div>
-                <div class="form-check mb-4">
-                    <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="includeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
-                    <label class="form-check-label" for="includeSubprojects">Include accessible sub-projects of selected projects</label>
-                    <div class="form-text">Only sub-projects where you are an owner or collaborator are included.</div>
-                </div>
-                
-                <!-- Project Selection Checkboxes -->
-                <div class="mb-4">
-                    <label class="form-label fw-bold">Select projects to include</label>
-                    <div class="card border">
-                        <div class="card-body" style="max-height: 250px; overflow-y: auto;">
-                            {% if projects %}
-                            <div class="form-check mb-2 pb-2 border-bottom">
-                                <input class="form-check-input" type="checkbox" id="selectAllProjects"{% if form_values.project_ids|length == projects|length %} checked{% endif %}>
-                                <label class="form-check-label fw-semibold" for="selectAllProjects">Select all</label>
-                            </div>
-                            {% endif %}
-                            
-                            <!-- AC 1 & 5: Only valid projects are passed to this loop -->
-                            {% for p in projects %}
-                            <div class="form-check mb-2">
-                                <input class="form-check-input project-checkbox" type="checkbox" name="project_ids" value="{{ p[0] }}" id="proj_{{ p[0] }}"{% if p[0]|string in form_values.project_ids %} checked{% endif %}>
-                                <label class="form-check-label" for="proj_{{ p[0] }}">
-                                    {{ project_path(p[1], true) }}
-                                </label>
-                            </div>
-                            {% else %}
-                            <p class="text-muted mb-0 small">You do not have any eligible projects to export.</p>
-                            {% endfor %}
-                            
-                        </div>
-                    </div>
-                    <!-- AC 4 Warning Text (Hidden by default) -->
-                    <div id="selectionWarning" class="form-text text-danger d-none mt-2 fw-bold">
-                        You must select at least one project to generate an export.
-                    </div>
-                </div>
-                
-                <!-- AC 4: Button disabled by default until JS detects a click -->
-                <div class="export-form-primary-actions">
-                    <button type="submit" name="action" value="preview" class="btn btn-outline-primary export-action" disabled>Preview entries</button>
-                    <button type="submit" name="action" value="download" id="exportBtn" class="btn btn-primary export-action" disabled>Download CSV</button>
-                </div>
-            </form>
+<section class="app-panel app-panel-wide time-content-panel report-builder-panel mb-4" aria-labelledby="basic-export-heading">
+  <form method="POST" id="exportForm">
+    <fieldset class="report-builder-section">
+      <legend class="report-builder-heading" id="basic-export-heading">
+        <span class="report-builder-step">1</span>
+        <span><strong>Date range</strong><small>Select the first and last date to include.</small></span>
+      </legend>
+      <div class="row g-3 report-date-fields">
+        <div class="col-12 col-md-6">
+          <label for="start_date" class="form-label">Start date</label>
+          <input type="date" class="form-control" id="start_date" name="start_date" value="{{ form_values.start_date }}" required>
+        </div>
+        <div class="col-12 col-md-6">
+          <label for="end_date" class="form-label">End date</label>
+          <input type="date" class="form-control" id="end_date" name="end_date" value="{{ form_values.end_date }}" required>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="report-builder-section">
+      <legend class="report-builder-heading">
+        <span class="report-builder-step">2</span>
+        <span><strong>Projects</strong><small>Choose which projects to include in the CSV.</small></span>
+      </legend>
+
+      <details class="basic-export-project-picker">
+        <summary>
+          <span>Choose projects</span>
+          <span id="projectSelectionSummary">Select at least one</span>
+        </summary>
+        <div class="basic-export-projects">
+          {% if projects %}
+            <label class="basic-export-project basic-export-project-all">
+              <input class="form-check-input" type="checkbox" id="selectAllProjects"{% if form_values.project_ids|length == projects|length %} checked{% endif %}>
+              <span><strong>Select all projects</strong></span>
+            </label>
+          {% endif %}
+          <div class="basic-export-project-list">
+            {% for p in projects %}
+              <label class="basic-export-project">
+                <input class="form-check-input project-checkbox" type="checkbox" name="project_ids" value="{{ p[0] }}" id="proj_{{ p[0] }}"{% if p[0]|string in form_values.project_ids %} checked{% endif %}>
+                <span>{{ project_path(p[1], true) }}</span>
+              </label>
+            {% else %}
+              <div class="reporting-empty-state">No projects available.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+
+      <label class="report-option-card mt-3" for="includeSubprojects">
+        <input class="form-check-input" type="checkbox" name="include_subprojects" value="1" id="includeSubprojects"{% if form_values.include_subprojects %} checked{% endif %}>
+        <span><strong>Include accessible sub-projects</strong></span>
+      </label>
+      <div id="selectionWarning" class="form-text text-danger d-none mt-2 fw-bold">You must select at least one project to generate an export.</div>
+    </fieldset>
+
+    <fieldset class="report-builder-section report-builder-final">
+      <legend class="report-builder-heading">
+        <span class="report-builder-step">3</span>
+        <span><strong>Export</strong><small>Preview the matching entries or download the CSV.</small></span>
+      </legend>
+      {% if nav_subscription_status not in ('trial', 'premium') %}
+      <div class="basic-export-rule">
+        <strong>Free plan:</strong>
+        <span>1 project, up to 31 days.</span>
+      </div>
+      {% endif %}
+      <div class="export-form-primary-actions mt-3">
+        <button type="submit" name="action" value="preview" class="btn btn-outline-primary export-action" disabled>Preview entries</button>
+        <button type="submit" name="action" value="download" id="exportBtn" class="btn btn-primary export-action" disabled>Download CSV</button>
+      </div>
+    </fieldset>
+  </form>
 </section>
 
 {% if preview_entries is not none %}
 <section class="app-panel app-panel-wide time-content-panel mt-4" aria-labelledby="preview-heading">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="h4 mb-0" id="preview-heading">Matching time entries</h2>
-        <span class="badge rounded-pill text-bg-primary">{{ preview_entries|length }} entr{% if preview_entries|length == 1 %}y{% else %}ies{% endif %}</span>
-    </div>
-    {% if preview_entries %}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><p class="time-page-eyebrow mb-1">Basic export preview</p><h2 class="h4 mb-0" id="preview-heading">Matching time entries</h2></div>
+    <span class="badge rounded-pill text-bg-primary">{{ preview_entries|length }} entr{% if preview_entries|length == 1 %}y{% else %}ies{% endif %}</span>
+  </div>
+  {% if preview_entries %}
     <p class="text-muted small mb-3">Project levels run from the top-level project to the selected project.</p>
     <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th>Start</th><th>End</th><th>Project</th><th>Level 2</th><th>Level 3</th><th>Level 4</th><th>Activity</th><th>Description</th><th class="text-end">Hours</th><th>Role</th></tr></thead>
-        <tbody>{% for entry in preview_entries %}{% set levels = entry[2].split(' / ') %}<tr><td class="text-nowrap">{{ entry[0] }}</td><td class="text-nowrap">{{ entry[1] }}</td>{% for level in range(4) %}<td>{% if level < levels|length %}<span class="{% if level == 0 %}report-project-path-current{% else %}report-project-path-level{% endif %}">{{ levels[level] }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endfor %}<td>{{ entry[3] }}</td><td>{{ entry[4] or "—" }}</td><td class="text-end fw-semibold">{{ entry[5] }}</td><td>{{ entry[6] }}</td></tr>{% endfor %}</tbody>
+      <thead class="table-light"><tr><th>Start</th><th>End</th><th>Project</th><th>Level 2</th><th>Level 3</th><th>Level 4</th><th>Activity</th><th>Description</th><th class="text-end">Hours</th><th>Role</th></tr></thead>
+      <tbody>{% for entry in preview_entries %}{% set levels = entry[2].split(' / ') %}<tr><td class="text-nowrap">{{ entry[0] }}</td><td class="text-nowrap">{{ entry[1] }}</td>{% for level in range(4) %}<td>{% if level < levels|length %}<span class="{% if level == 0 %}report-project-path-current{% else %}report-project-path-level{% endif %}">{{ levels[level] }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endfor %}<td>{{ entry[3] }}</td><td>{{ entry[4] or "—" }}</td><td class="text-end fw-semibold">{{ entry[5] }}</td><td>{{ entry[6] }}</td></tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<div class="alert alert-info mb-0" role="status">No time entries match the selected projects and period. The downloaded CSV will contain the header row only.</div>{% endif %}
+  {% else %}
+    <div class="alert alert-info mb-0" role="status">No time entries match the selected projects and period. The downloaded CSV will contain the header row only.</div>
+  {% endif %}
 </section>
 {% endif %}
+{% endblock %}
 
-<!-- AC 4: JavaScript to toggle button and warning text -->
+{% block scripts %}
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        const checkboxes = document.querySelectorAll('.project-checkbox');
-        const actionButtons = document.querySelectorAll('.export-action');
-        const selectAll = document.getElementById('selectAllProjects');
-        const warningText = document.getElementById('selectionWarning');
+  (() => {
+    const checkboxes = Array.from(document.querySelectorAll('.project-checkbox'));
+    const actionButtons = document.querySelectorAll('.export-action');
+    const selectAll = document.getElementById('selectAllProjects');
+    const warningText = document.getElementById('selectionWarning');
+    const selectionSummary = document.getElementById('projectSelectionSummary');
 
-        function updateExportButton() {
-            // Check if at least one box is ticked
-            const isChecked = Array.from(checkboxes).some(checkbox => checkbox.checked);
-            
-            // Toggle Button
-            actionButtons.forEach(button => { button.disabled = !isChecked; });
-            if (selectAll) {
-                selectAll.checked = checkboxes.length > 0 && Array.from(checkboxes).every(checkbox => checkbox.checked);
-                selectAll.indeterminate = isChecked && !selectAll.checked;
-            }
-            
-            // Toggle Warning Text
-            if (!isChecked && checkboxes.length > 0) {
-                warningText.classList.remove('d-none');
-            } else {
-                warningText.classList.add('d-none');
-            }
-        }
+    function updateExportButton() {
+      const isChecked = checkboxes.some(checkbox => checkbox.checked);
+      const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+      actionButtons.forEach(button => { button.disabled = !isChecked; });
+      if (selectionSummary) {
+        selectionSummary.textContent = selectedCount
+          ? `${selectedCount} project${selectedCount === 1 ? '' : 's'} selected`
+          : 'Select at least one';
+      }
+      if (selectAll) {
+        selectAll.checked = checkboxes.length > 0 && checkboxes.every(checkbox => checkbox.checked);
+        selectAll.indeterminate = isChecked && !selectAll.checked;
+      }
+      if (warningText) warningText.classList.toggle('d-none', isChecked || checkboxes.length === 0);
+    }
 
-        // Attach listener to every checkbox
-        checkboxes.forEach(checkbox => {
-            checkbox.addEventListener('change', updateExportButton);
-        });
-        if (selectAll) {
-            selectAll.addEventListener('change', function() {
-                checkboxes.forEach(checkbox => { checkbox.checked = selectAll.checked; });
-                updateExportButton();
-            });
-        }
-
-        // Run once on page load to set initial state
+    checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateExportButton));
+    if (selectAll) {
+      selectAll.addEventListener('change', () => {
+        checkboxes.forEach(checkbox => { checkbox.checked = selectAll.checked; });
         updateExportButton();
-    });
+      });
+    }
+    updateExportButton();
+  })();
 </script>
 {% endblock %}

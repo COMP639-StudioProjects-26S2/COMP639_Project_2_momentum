@@ -70,6 +70,7 @@ def project_from_row(row):
         "cover_image_path": row[3] if len(row) > 3 else None,
         "archived_at": row[4] if len(row) > 4 else None,
         "is_archived": bool(row[4]) if len(row) > 4 else False,
+        "parent_project_id": row[5] if len(row) > 5 else None,
         # SCRUM-42 owns the link, while the destination view is supplied by
         # the project details/time-tracker feature.
         "details_url": f"/projects/{row[0]}",
@@ -78,6 +79,21 @@ def project_from_row(row):
             "projects.add_project_member", project_id=row[0]
         ),
     }
+
+
+def project_collection_tree(projects):
+    """Nest accessible projects beneath their accessible parent projects."""
+    projects_by_id = {project["project_id"]: project for project in projects}
+    roots = []
+    for project in projects:
+        project["children"] = []
+    for project in projects:
+        parent = projects_by_id.get(project.get("parent_project_id"))
+        if parent is None or parent is project:
+            roots.append(project)
+        else:
+            parent["children"].append(project)
+    return roots
 
 
 @bp.get("")
@@ -89,7 +105,8 @@ def project_list():
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            SELECT p.project_id, p.name, pm.role, p.cover_image_path, p.archived_at
+            SELECT p.project_id, p.name, pm.role, p.cover_image_path,
+                   p.archived_at, p.parent_project_id
             FROM projects AS p
             INNER JOIN project_members AS pm
                 ON pm.project_id = p.project_id
@@ -110,17 +127,24 @@ def project_list():
     project_groups = (
         {
             "heading": "Projects I own",
-            "projects": [project for project in projects if project["role"] == "owner"],
+            "projects": project_collection_tree(
+                [project for project in projects if project["role"] == "owner"]
+            ),
+            "count": sum(project["role"] == "owner" for project in projects),
         },
         {
             "heading": "Projects I collaborate on",
-            "projects": [
+            "projects": project_collection_tree([
                 project for project in projects if project["role"] == "collaborator"
-            ],
+            ]),
+            "count": sum(project["role"] == "collaborator" for project in projects),
         },
         {
             "heading": "Projects I can view",
-            "projects": [project for project in projects if project["role"] == "viewer"],
+            "projects": project_collection_tree(
+                [project for project in projects if project["role"] == "viewer"]
+            ),
+            "count": sum(project["role"] == "viewer" for project in projects),
         },
     )
     return render_template(
@@ -475,7 +499,7 @@ def view_project(project_id):
 @bp.get("/<int:project_id>/leaderboard")
 @login_required
 def project_leaderboard(project_id):
-    """Rank current project members by project-attributed achievements."""
+    """Rank current project members by all of their earned achievements."""
     connection = get_db()
     with connection.cursor() as cursor:
         project = accessible_project(cursor, project_id)
@@ -497,7 +521,6 @@ def project_leaderboard(project_id):
             INNER JOIN users AS u ON u.user_id = pm.user_id
             LEFT JOIN user_achievements AS ua
               ON ua.user_id = pm.user_id
-             AND ua.project_id = pm.project_id
              AND ua.unlocked_at IS NOT NULL
             LEFT JOIN achievement_definitions AS ad
               ON ad.achievement_id = ua.achievement_id

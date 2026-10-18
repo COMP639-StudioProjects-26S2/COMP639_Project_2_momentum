@@ -114,6 +114,9 @@ def metric_form_state(connection, user_id, entry_id=None):
     saved = row[2] if len(row) > 2 and isinstance(row[2], list) else []
     merged = {}
 
+    # Active definitions are selectable only while entitled. Previously saved
+    # values are always merged back so archived Metrics remain visible and can
+    # still be removed from historical entries.
     if has_access:
         for item in active:
             if isinstance(item, dict) and item.get("metric_id") is not None:
@@ -217,6 +220,8 @@ def sync_metric_values(cursor, entry_id, metric_values, existing_metrics):
     }
     selected_ids = {int(item["metric_id"]) for item in metric_values}
 
+    # Apply the set difference with the parent Time Entry update so a failed
+    # validation cannot leave its Metric values partially changed.
     for metric_id in existing_ids - selected_ids:
         cursor.execute(
             """

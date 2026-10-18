@@ -129,7 +129,8 @@ def login():
             SELECT u.user_id, u.username, u.password_hash, u.timezone,
                    u.profile_image_path, subscription_tier_at(u.user_id),
                    us.trial_ends_at, us.period_ends_at,
-                   latest_achievement.name, latest_achievement.icon_path
+                   latest_achievement.name, latest_achievement.icon_path,
+                   us.expiry_reminder_dismissed_for
             FROM users u
             LEFT JOIN user_subscriptions us ON us.user_id = u.user_id
             LEFT JOIN LATERAL (
@@ -161,7 +162,8 @@ def login():
             expires_at = user[7] if len(user) > 7 else None
         else:
             expires_at = None
-        store_subscription_session(status, expires_at)
+        reminder_dismissed_for = user[10] if len(user) > 10 else None
+        store_subscription_session(status, expires_at, reminder_dismissed_for)
         if len(user) > 9 and user[8] and user[9]:
             session["recent_achievement"] = {
                 "name": user[8],

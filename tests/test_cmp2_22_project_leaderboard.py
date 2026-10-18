@@ -50,7 +50,7 @@ class ProjectLeaderboardTests(unittest.TestCase):
             response = self.client.get("/projects/42/leaderboard")
         self.assertEqual(response.status_code, 403)
 
-    def test_current_members_are_ranked_by_project_achievement_points(self):
+    def test_current_members_are_ranked_by_all_earned_achievement_points(self):
         self.sign_in()
         connection, cursor = self.connection(PROJECT_ROW, LEADERBOARD_ROWS)
         with patch("momentum.routes.projects.get_db", return_value=connection):
@@ -61,7 +61,7 @@ class ProjectLeaderboardTests(unittest.TestCase):
         query, parameters = cursor.execute.call_args_list[1].args
         self.assertEqual(parameters, (42,))
         self.assertIn("INNER JOIN users", query)
-        self.assertIn("ua.project_id = pm.project_id", query)
+        self.assertNotIn("ua.project_id = pm.project_id", query)
         self.assertIn("SUM(ad.points)", query)
         self.assertNotIn("time_entries", query)
 
@@ -71,7 +71,7 @@ class ProjectLeaderboardTests(unittest.TestCase):
         with patch("momentum.routes.projects.get_db", return_value=connection):
             response = self.client.get("/projects/42/leaderboard")
 
-        for text in (b"not hours worked", b"more achievements", b"earliest first project achievement", b"then username"):
+        for text in (b"all eligible achievement points", b"not hours worked", b"more achievements", b"earliest earned achievement", b"then username"):
             self.assertIn(text, response.data)
 
     def test_expired_users_keep_points_and_removed_users_are_excluded(self):

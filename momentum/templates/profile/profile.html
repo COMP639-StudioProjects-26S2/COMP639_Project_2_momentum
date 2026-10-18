@@ -27,16 +27,19 @@
     <aside class="col-12 col-lg-4">
       <section class="card shadow-sm text-center">
         <div class="card-body p-4">
+          <div class="reward-avatar-frame reward-border-{{ profile.border }} mx-auto mb-3">
           {% if profile.profile_image_path %}
-            <img class="profile-avatar mb-3" src="{{ url_for('profile.profile_image') }}" alt="Profile image for {{ profile.username }}">
+            <img class="profile-avatar" src="{{ url_for('profile.profile_image') }}" alt="Profile image for {{ profile.username }}">
           {% else %}
-            <div class="profile-avatar-placeholder mx-auto mb-3" aria-label="No profile image">
+            <div class="profile-avatar-placeholder" aria-label="No profile image">
               {{ profile.username[:1] }}
             </div>
           {% endif %}
+          </div>
           <h2 class="h4 mb-1">{{ profile.username }}</h2>
           <p class="text-muted mb-3">{{ profile.email }}</p>
           <div class="d-grid gap-2">
+            <a class="btn btn-primary" href="{{ url_for('rewards.shop') }}">Reward shop &amp; profile borders</a>
             <a class="btn btn-outline-primary" href="{{ url_for('auth.change_password') }}">Change password</a>
             {% if profile.profile_image_path %}
               <form method="post" action="{{ url_for('profile.delete_profile_image') }}">

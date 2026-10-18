@@ -136,11 +136,13 @@
                     aria-expanded="false"
                     aria-label="Open account menu for {{ session.get('username') }}"
                   >
+                    <span class="reward-avatar-frame reward-avatar-frame-small reward-border-{{ session.get('profile_border', 'default') }}">
                     {% if session.get('has_profile_image') %}
                       <img class="user-avatar" src="{{ url_for('profile.profile_image') }}" alt="">
                     {% else %}
                       <span class="user-avatar" aria-hidden="true">{{ session.get('username', 'U')[0] | upper }}</span>
                     {% endif %}
+                    </span>
                     {% set recent_achievement = session.get('recent_achievement') %}
                     {% if recent_achievement %}
                       <span class="account-achievement-badge" title="Latest achievement: {{ recent_achievement.name }}">
@@ -155,6 +157,7 @@
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('metrics.') %} active{% endif %}" href="{{ url_for('metrics.index') }}">My metrics</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('labels.') %} active{% endif %}" href="{{ url_for('labels.index') }}">My labels</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if current_endpoint in ('tracking_goals.settings', 'tracking_goals.progress', 'achievement_catalogue.catalogue') %} active{% endif %}" href="{{ url_for('tracking_goals.progress') }}">Achievement</a></li>
+                    <li><a class="dropdown-item dropdown-item-single{% if current_endpoint.startswith('rewards.') %} active{% endif %}" href="{{ url_for('rewards.shop') }}">Reward shop</a></li>
                     <li><a class="dropdown-item dropdown-item-single{% if (current_endpoint.startswith('subscription_management.') or current_endpoint.startswith('subscription_payments.')) %} active{% endif %}" href="{{ url_for('subscription_management.manage_subscription') }}">My subscription</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item dropdown-item-single" href="{{ url_for('auth.logout') }}">Log out</a></li>

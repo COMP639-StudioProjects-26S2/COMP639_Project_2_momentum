@@ -7,6 +7,7 @@ from psycopg2 import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import get_db
+from ..rewards import BORDERS
 from ..subscription_state import store_subscription_session
 
 
@@ -130,7 +131,8 @@ def login():
                    u.profile_image_path, subscription_tier_at(u.user_id),
                    us.trial_ends_at, us.period_ends_at,
                    latest_achievement.name, latest_achievement.icon_path,
-                   us.expiry_reminder_dismissed_for
+                   us.expiry_reminder_dismissed_for,
+                   (SELECT equipped_border FROM reward_wallets rw WHERE rw.user_id = u.user_id)
             FROM users u
             LEFT JOIN user_subscriptions us ON us.user_id = u.user_id
             LEFT JOIN LATERAL (
@@ -155,6 +157,7 @@ def login():
         session["username"] = user[1]
         session["timezone"] = user[3] if len(user) > 3 and user[3] else "Pacific/Auckland"
         session["has_profile_image"] = bool(len(user) > 4 and user[4])
+        session["profile_border"] = user[11] if len(user) > 11 and user[11] in BORDERS else "default"
         status = user[5] if len(user) > 5 else "free"
         if status == "trial":
             expires_at = user[6] if len(user) > 6 else None

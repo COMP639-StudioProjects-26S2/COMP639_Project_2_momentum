@@ -3,6 +3,7 @@
 from flask import flash, has_request_context, session
 
 from .streaks import WEEKDAY_STREAK_CTES
+from .rewards import award_streak_coins
 
 
 ACHIEVEMENT_METRICS = {
@@ -32,6 +33,9 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
     """
     if trigger_type not in SUPPORTED_TRIGGERS:
         raise ValueError(f"Unsupported achievement trigger: {trigger_type}")
+
+    if trigger_type == "completed_time_entries":
+        award_streak_coins(connection, user_id)
 
     if trigger_type == "owned_projects":
         progress_sql = """

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Reward shop | Momentum{% endblock %}
+{% macro avatar(border, small=false) %}
+  <div class="reward-avatar-frame reward-border-{{ border }}{% if small %} reward-preview{% endif %} mx-auto">
+    {% if profile.profile_image_path %}
+      <img class="profile-avatar" src="{{ url_for('profile.profile_image') }}" alt="Profile border preview for {{ profile.username }}">
+    {% else %}
+      <span class="profile-avatar-placeholder">{{ profile.username[:1] }}</span>
+    {% endif %}
+  </div>
+{% endmacro %}
+{% macro action(kind, key, label, disabled=false) %}
+  <form method="post" action="{{ url_for('rewards.change_reward', action=kind) }}">
+    <input type="hidden" name="csrf_token" value="{{ session.reward_csrf }}">
+    <input type="hidden" name="border_key" value="{{ key }}">
+    <button class="btn {{ 'btn-outline-primary' if kind == 'equip' else 'btn-primary' }} w-100" type="submit" {% if disabled %}disabled{% endif %}>{{ label }}</button>
+  </form>
+{% endmacro %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="breadcrumb">
+  <li class="breadcrumb-item"><a href="{{ url_for('profile.profile') }}">My profile</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Reward shop</li>
+</ol></nav>
+<header class="reward-shop-heading mb-4">
+  <div><p class="reward-eyebrow">Make progress. Make it yours.</p>
+    <h1 class="mb-1">Reward shop</h1>
+    <p class="text-muted mb-0">Turn consistent tracking into a little personal flair.</p></div>
+  <div class="reward-balance" aria-label="Coin balance: {{ balance }} coins"><span aria-hidden="true" class="reward-coin">M</span><div><strong>{{ balance }}</strong><span>coins available</span></div></div>
+</header>
+<div class="row g-4 align-items-start">
+  <aside class="col-12 col-lg-4">
+    <section class="card shadow-sm text-center mb-4"><div class="card-body p-4">
+      <h2 class="h5 mb-4">Your current look</h2>
+      {{ avatar(equipped or 'default') }}
+      <h3 class="h5 mt-3">{{ profile.username }}</h3>
+      <p class="text-muted">{{ borders[equipped].name if equipped in borders else 'Default border' }}</p>
+      {{ action('equip', 'default', 'Default equipped' if not equipped else 'Use default border', not equipped) }}
+      <a class="d-inline-block mt-3" href="{{ url_for('profile.profile') }}">View my profile</a>
+    </div></section>
+    <section class="card shadow-sm"><div class="card-body p-4">
+      <p class="reward-eyebrow">Consistency pays off</p><h2 class="h5">Earn streak coins</h2>
+      <p><strong>{{ streaks.current }} weekdays</strong> in your current streak<br><span class="small text-muted">Longest streak: {{ streaks.longest }} weekdays</span></p>
+      <ul class="reward-milestones">
+        {% for days, coins in milestones %}<li><span>{{ days }} weekdays</span><strong>+{{ coins }} coins</strong></li>{% endfor %}
+      </ul>
+      <p class="small text-muted mb-2">Record at least one completed, positive-duration, non-overlapping time entry each weekday in your account timezone. Weekends do not break your streak.</p>
+      <p class="small text-muted mb-2">Missing a weekday resets the streak once that day ends. Each milestone pays once per streak; another streak can earn rewards again. Longer streaks earn all three rewards.</p>
+      <p class="small text-muted mb-0">Coins are separate from achievement points. Your earned coins and borders stay yours when a streak ends.</p>
+    </div></section>
+  </aside>
+  <div class="col-12 col-lg-8">
+    <section aria-labelledby="border-collection-heading">
+      <div class="mb-3"><h2 id="border-collection-heading" class="h4 mb-1">The border collection</h2><p class="text-muted mb-0">Previewed with your avatar. Purchase once, wear whenever you like.</p></div>
+      <div class="row g-3">
+        {% for key, border in borders.items() %}
+        <div class="col-12 col-md-4"><article class="card reward-product h-100 {% if equipped == key %}reward-product-equipped{% endif %}">
+          <div class="reward-product-preview">{{ avatar(key, true) }}<span class="reward-product-status">{{ 'Equipped' if equipped == key else 'Owned' if key in owned else 'Profile border' }}</span></div>
+          <div class="card-body d-flex flex-column p-3"><h3 class="h6">{{ border.name }}</h3><p class="small text-muted flex-grow-1">{{ border.description }}</p>
+            {% if key in owned %}{{ action('equip', key, 'Equipped' if equipped == key else 'Equip border', equipped == key) }}
+            {% else %}<p class="reward-price">{{ border.price }} coins</p>{{ action('purchase', key, 'Buy for ' ~ border.price ~ ' coins', balance < border.price) }}
+              {% if balance < border.price %}<p class="small text-muted mt-2 mb-0">{{ border.price - balance }} more coins needed</p>{% endif %}
+            {% endif %}
+          </div>
+        </article></div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="card shadow-sm mt-4" aria-labelledby="coin-history-heading"><div class="card-body p-4">
+      <h2 id="coin-history-heading" class="h5">Coin history</h2>
+      {% if history %}<div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th scope="col">Activity</th><th scope="col">Date</th><th scope="col" class="text-end">Coins</th></tr></thead>
+        <tbody>{% for amount, description, date in history %}<tr><td>{{ description }}</td><td class="small text-muted">{{ date.strftime('%d %b %Y, %H:%M') }}</td><td class="text-end fw-bold {{ 'text-success' if amount > 0 else 'text-muted' }}">{{ '+' if amount > 0 else '' }}{{ amount }}</td></tr>{% endfor %}</tbody>
+      </table></div>{% else %}<p class="text-muted mb-0">Your first milestone starts the story. Earn streak coins and your activity will appear here.</p>{% endif %}
+      {% if page or has_next %}<nav class="d-flex justify-content-between mt-3" aria-label="Coin history pages"><span>{% if page %}<a href="{{ url_for('rewards.shop', page=page-1) }}">Newer activity</a>{% endif %}</span><span>{% if has_next %}<a href="{{ url_for('rewards.shop', page=page+1) }}">Older activity</a>{% endif %}</span></nav>{% endif %}
+    </div></section>
+  </div>
+</div>
+{% endblock %}

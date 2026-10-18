@@ -38,6 +38,7 @@ def create_app(test_config=None):
 
     from .routes.auth import bp as auth_bp
     from .routes.profile import bp as profile_bp
+    from .routes.rewards import bp as rewards_bp
     from .routes.projects import bp as projects_bp
     from .routes.project_members import bp as project_members_bp
     from .routes.project_time_entries import bp as project_time_entries_bp
@@ -60,6 +61,7 @@ def create_app(test_config=None):
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(profile_bp)
+    app.register_blueprint(rewards_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(project_members_bp)
     app.register_blueprint(project_time_entries_bp)

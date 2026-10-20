@@ -6,8 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from momentum import create_app
-from momentum.routes.reports import CUSTOM_EXPORT_FIELDS
-
+from momentum.services.reporting import CUSTOM_EXPORT_FIELDS
 
 ENTRY = (
     "Alpha",
@@ -30,10 +29,22 @@ class CustomiseExportFieldsTests(unittest.TestCase):
 
     def patches(self, entries=None):
         return (
-            patch("momentum.routes.reports.effective_subscription_tier", return_value="premium"),
-            patch("momentum.routes.reports.get_custom_exportable_projects", return_value=[(1, "Alpha", False)]),
-            patch("momentum.routes.reports.valid_custom_export_projects", return_value=True),
-            patch("momentum.routes.reports.get_custom_export_data", return_value=entries or []),
+            patch(
+                "momentum.routes.reports.effective_subscription_tier",
+                return_value="premium",
+            ),
+            patch(
+                "momentum.routes.reports.get_custom_exportable_projects",
+                return_value=[(1, "Alpha", False)],
+            ),
+            patch(
+                "momentum.routes.reports.valid_custom_export_projects",
+                return_value=True,
+            ),
+            patch(
+                "momentum.routes.reports.get_custom_export_data",
+                return_value=entries or [],
+            ),
         )
 
     @staticmethod
@@ -42,7 +53,15 @@ class CustomiseExportFieldsTests(unittest.TestCase):
             "project_ids": ["1"],
             "start_date": "2026-10-01",
             "end_date": "2026-10-02",
-            "fields": ["project", "user", "start_time", "end_time", "activity", "description", "duration"],
+            "fields": [
+                "project",
+                "user",
+                "start_time",
+                "end_time",
+                "activity",
+                "description",
+                "duration",
+            ],
             "action": "download",
         }
         values.update(overrides)
@@ -67,7 +86,9 @@ class CustomiseExportFieldsTests(unittest.TestCase):
             )
 
         rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
-        self.assertEqual(rows, [["Project", "Activity", "Duration"], ["Alpha", "Review", "1.50"]])
+        self.assertEqual(
+            rows, [["Project", "Activity", "Duration"], ["Alpha", "Review", "1.50"]]
+        )
 
     def test_unknown_field_is_rejected_before_querying_entries(self):
         tier, projects, valid, data = self.patches([ENTRY])

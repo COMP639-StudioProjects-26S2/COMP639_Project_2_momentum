@@ -1,6 +1,5 @@
 """Weekday time-entry streak calculations for CMP2-19."""
 
-
 # This CTE is shared by the achievement evaluator and the member-facing
 # summary.  It deliberately obtains "today" from PostgreSQL in the member's
 # configured timezone so the result is independent of the web server clock.

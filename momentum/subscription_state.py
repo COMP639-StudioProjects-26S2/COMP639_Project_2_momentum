@@ -3,11 +3,23 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from flask import session
-
+from flask import abort, session
 
 SUBSCRIPTION_STATUSES = {"free", "trial", "premium"}
 _UNSET = object()
+
+
+def has_premium_access(cursor, user_id):
+    """Return live Trial/Premium access using the caller's transaction, not a badge."""
+    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
+    row = cursor.fetchone()
+    return bool(row) and str(row[0]).lower() in {"trial", "premium"}
+
+
+def require_premium_access(cursor, user_id):
+    """Reject a paid-feature action when its live entitlement has expired."""
+    if not has_premium_access(cursor, user_id):
+        abort(403)
 
 
 def subscription_expiry_reminder(now=None):
@@ -18,15 +30,17 @@ def subscription_expiry_reminder(now=None):
     if status not in {"trial", "premium"}:
         return None
     try:
-        expires_at = _normalise_datetime(datetime.fromisoformat(
-            session.get("subscription_expires_at", "")
-        ))
+        expires_at = _normalise_datetime(
+            datetime.fromisoformat(session.get("subscription_expires_at", ""))
+        )
     except (TypeError, ValueError):
         return None
     try:
-        dismissed_for = _normalise_datetime(datetime.fromisoformat(
-            session.get("subscription_reminder_dismissed_for", "")
-        ))
+        dismissed_for = _normalise_datetime(
+            datetime.fromisoformat(
+                session.get("subscription_reminder_dismissed_for", "")
+            )
+        )
     except (TypeError, ValueError):
         dismissed_for = None
     # Dismissal belongs to one exact expiry date. A later renewal changes the
@@ -36,8 +50,12 @@ def subscription_expiry_reminder(now=None):
     now = now or datetime.now(timezone.utc)
     if not now < expires_at <= now + timedelta(days=7):
         return None
-    return {"plan": status.title(),
-            "date": expires_at.astimezone(ZoneInfo("Pacific/Auckland")).strftime("%d %b %Y")}
+    return {
+        "plan": status.title(),
+        "date": expires_at.astimezone(ZoneInfo("Pacific/Auckland")).strftime(
+            "%d %b %Y"
+        ),
+    }
 
 
 def _normalise_datetime(value):
@@ -78,7 +96,9 @@ def refresh_subscription_session():
     status = session.get("subscription_status", "free")
     expires_at_text = session.get("subscription_expires_at")
     if status not in {"trial", "premium"} or not expires_at_text:
-        session["subscription_status"] = status if status in SUBSCRIPTION_STATUSES else "free"
+        session["subscription_status"] = (
+            status if status in SUBSCRIPTION_STATUSES else "free"
+        )
         return
     try:
         expires_at = datetime.fromisoformat(expires_at_text)

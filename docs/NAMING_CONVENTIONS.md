@@ -19,7 +19,10 @@ Apply these conventions consistently so feature branches merge cleanly.
 
 ## Folder ownership
 
-- `momentum/routes/`: feature-specific Flask routes.
+- `momentum/routes/`: feature-specific HTTP handlers and blueprint registration.
+- `momentum/services/`: shared validation, calculations, and feature rules.
+- `momentum/repositories/`: reusable parameterised queries using caller-owned transactions.
+- `momentum/auth.py`, `project_access.py`, and `timezones.py`: shared cross-feature policies.
 - `momentum/templates/<feature>/`: templates for that feature.
 - `tests/test_<feature>.py`: focused automated tests.
 - `sql/`: ordered, repeatable PostgreSQL scripts. Coordinate schema changes with
@@ -31,3 +34,6 @@ Apply these conventions consistently so feature branches merge cleanly.
 Do not use abbreviations that only one team member understands, nor mix casing
 styles for the same concept (for example, do not alternate between `timeEntry`,
 `time_entry`, and `time-entry` in the same layer).
+
+Use the Ruff settings in `pyproject.toml` for consistent Python imports and formatting.
+See [the architecture guide](ARCHITECTURE.md) for feature ownership and verification commands.

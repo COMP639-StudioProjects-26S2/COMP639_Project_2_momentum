@@ -1,12 +1,19 @@
 """CMP2-4 one-month Premium trial flow."""
 
 import psycopg2
-from flask import Blueprint, current_app, flash, redirect, render_template, session, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    session,
+    url_for,
+)
 
+from ..auth import login_required
 from ..db import get_db
 from ..subscription_state import store_subscription_session
-from .profile import login_required
-
 
 bp = Blueprint("subscription_trial", __name__, url_prefix="/subscription")
 
@@ -90,7 +97,9 @@ def confirm_trial():
         elif "premium account" in error_text:
             message = "Your account already has an active Premium subscription."
         else:
-            message = "The free trial could not be started. Your account was not changed."
+            message = (
+                "The free trial could not be started. Your account was not changed."
+            )
         flash(message, "danger")
         return redirect(url_for("subscription_trial.trial"))
 

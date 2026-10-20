@@ -2,10 +2,9 @@
 
 from flask import Blueprint, render_template, session
 
+from ..auth import login_required
 from ..db import get_db
-from .profile import login_required
-from .subscription_purchase import COUNTRY_NAMES
-
+from ..services.checkout import COUNTRY_NAMES
 
 bp = Blueprint("subscription_payments", __name__, url_prefix="/subscription")
 

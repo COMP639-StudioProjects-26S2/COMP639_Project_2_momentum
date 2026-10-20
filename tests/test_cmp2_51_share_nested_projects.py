@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 
 from momentum import create_app
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +20,7 @@ class ShareNestedProjectsTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.return_value = (8, "Parent")
         cursor.fetchall.return_value = [(2, "casey")]
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members/add")
         self.assertIn(b"existing and future sub-projects", response.data)
         self.assertIn(b'name="share_subprojects"', response.data)
@@ -30,7 +29,7 @@ class ShareNestedProjectsTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(8, "Parent"), (2, "casey"), (8,)]
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/members/add",
                 data={
@@ -41,7 +40,8 @@ class ShareNestedProjectsTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 302)
         grant_call = next(
-            call for call in cursor.execute.call_args_list
+            call
+            for call in cursor.execute.call_args_list
             if "INSERT INTO project_member_grants" in call.args[0]
         )
         self.assertEqual(grant_call.args[1], (8, 8, 2, "viewer", True))
@@ -71,6 +71,7 @@ class ShareNestedProjectsTests(unittest.TestCase):
         self.assertIn("project_member_opt_outs", sql)
         self.assertIn("prevent_opted_out_project_grant", sql)
         self.assertIn("DELETE FROM project_members", sql)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,11 +1,11 @@
 """Acceptance tests for CMP2-26: view and prioritise project tasks."""
 
-from datetime import date
 import unittest
+from datetime import date
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
-from momentum.routes.project_tasks import task_is_overdue
+from momentum.services.tasks import task_is_overdue
 
 
 class ViewProjectTasksTests(unittest.TestCase):
@@ -15,8 +15,15 @@ class ViewProjectTasksTests(unittest.TestCase):
         self.app = create_app({"TESTING": True, "SECRET_KEY": "test"})
         self.client = self.app.test_client()
         from unittest.mock import patch
+
         # Context processors retain the registered function, so inject template-only stubs.
-        self.app.context_processor(lambda: {"metric_choices": lambda: [], "task_metric_target": lambda task_id: None, "metric_edit_allowed": lambda: True})
+        self.app.context_processor(
+            lambda: {
+                "metric_choices": lambda: [],
+                "task_metric_target": lambda task_id: None,
+                "metric_edit_allowed": lambda: True,
+            }
+        )
 
     def log_in(self, user_id=1, timezone="Pacific/Auckland"):
         with self.client.session_transaction() as session:
@@ -37,8 +44,26 @@ class ViewProjectTasksTests(unittest.TestCase):
         connection, _cursor = self.connection(
             (self.project_id, "Alpha", "viewer", "Description", None, None, None),
             [
-                (17, "Review draft", "Check the introduction", "in_progress", date(2026, 9, 28), None, "michelle", "andy"),
-                (18, "Publish report", None, "completed", date(2026, 9, 20), None, "michelle", None),
+                (
+                    17,
+                    "Review draft",
+                    "Check the introduction",
+                    "in_progress",
+                    date(2026, 9, 28),
+                    None,
+                    "michelle",
+                    "andy",
+                ),
+                (
+                    18,
+                    "Publish report",
+                    None,
+                    "completed",
+                    date(2026, 9, 20),
+                    None,
+                    "michelle",
+                    None,
+                ),
             ],
         )
         _cursor.fetchone.side_effect = [
@@ -46,9 +71,10 @@ class ViewProjectTasksTests(unittest.TestCase):
             ("trial",),
         ]
 
-        with patch("momentum.routes.project_tasks.get_db", return_value=connection), patch(
-            "momentum.routes.project_tasks.datetime"
-        ) as mocked_datetime:
+        with (
+            patch("momentum.routes.project_tasks.get_db", return_value=connection),
+            patch("momentum.routes.project_tasks.datetime") as mocked_datetime,
+        ):
             mocked_datetime.now.return_value.date.return_value = date(2026, 9, 29)
             response = self.client.get(f"/projects/{self.project_id}/tasks")
 
@@ -95,10 +121,20 @@ class ViewProjectTasksTests(unittest.TestCase):
 
     def test_only_unfinished_scheduled_past_tasks_are_overdue(self):
         today = date(2026, 9, 29)
-        self.assertTrue(task_is_overdue({"status": "pending", "due_date": date(2026, 9, 28)}, today))
-        self.assertFalse(task_is_overdue({"status": "completed", "due_date": date(2026, 9, 28)}, today))
-        self.assertFalse(task_is_overdue({"status": "in_progress", "due_date": None}, today))
-        self.assertFalse(task_is_overdue({"status": "pending", "due_date": date(2026, 9, 29)}, today))
+        self.assertTrue(
+            task_is_overdue({"status": "pending", "due_date": date(2026, 9, 28)}, today)
+        )
+        self.assertFalse(
+            task_is_overdue(
+                {"status": "completed", "due_date": date(2026, 9, 28)}, today
+            )
+        )
+        self.assertFalse(
+            task_is_overdue({"status": "in_progress", "due_date": None}, today)
+        )
+        self.assertFalse(
+            task_is_overdue({"status": "pending", "due_date": date(2026, 9, 29)}, today)
+        )
 
 
 if __name__ == "__main__":

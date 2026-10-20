@@ -1,13 +1,13 @@
 """CMP2-13 administrator management for achievement definitions."""
 
+import re
 from decimal import Decimal, InvalidOperation
 from functools import wraps
-import re
 
 import psycopg2
 from flask import (
-    abort,
     Blueprint,
+    abort,
     flash,
     redirect,
     render_template,
@@ -16,9 +16,8 @@ from flask import (
     url_for,
 )
 
-from ..db import get_db
 from ..achievements import ACHIEVEMENT_METRICS
-
+from ..db import get_db
 
 bp = Blueprint("achievement_definitions", __name__, url_prefix="/admin/achievements")
 
@@ -134,7 +133,7 @@ def unique_code(cursor, name):
         if cursor.fetchone() is None:
             return candidate
         suffix_text = f"_{suffix}"
-        candidate = f"{base[:50 - len(suffix_text)].rstrip('_')}{suffix_text}"
+        candidate = f"{base[: 50 - len(suffix_text)].rstrip('_')}{suffix_text}"
         suffix += 1
 
 

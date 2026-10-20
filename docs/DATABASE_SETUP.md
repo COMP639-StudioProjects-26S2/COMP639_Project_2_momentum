@@ -23,6 +23,9 @@ for local development.
    sql/011_time_entry_labels.sql
    sql/database_seed.sql
    sql/004_gamification.sql
+   sql/012_subscription_expiry_reminders.sql
+   sql/013_subscription_renewal.sql
+   sql/014_streak_rewards.sql
    ```
 
    Migrations `001` and `002` are already represented in the comprehensive
@@ -46,8 +49,9 @@ SELECT
     (SELECT COUNT(*) FROM time_entries) AS time_entries;
 ```
 
-Expected results: 50 users, 150 projects, 250 memberships, and 1,500 time
-entries. The 100 individual projects have an owner only; the 50 shared projects
+Immediately after the base seed: 50 users, 150 projects, 250 memberships,
+and 1,500 time entries. Migration 014 then adds three reward demonstration
+accounts and their workspaces/history, so final counts are higher. The 100 individual projects have an owner only; the 50 shared projects
 each have an owner, collaborator, and viewer. The seed also provides active
 Premium and Trial accounts, an expired Trial, To-do examples, Metric history,
 task estimates, nested project paths, and personal time-entry Labels.
@@ -78,3 +82,13 @@ whose end timestamp has passed, preserves projects and payment history, and
 returns the account to Free. Premium-only database checks use
 `subscription_tier_at()` as well, so expiry is enforced even before the next
 scheduled pass runs.
+
+## Later feature migrations
+
+Existing databases also need `012_subscription_expiry_reminders.sql`,
+`013_subscription_renewal.sql`, and `014_streak_rewards.sql`, in that order.
+Migration 012 stores reminder dismissal per expiry date; 013 adds the renewal
+transaction; 014 adds reward wallets, the ledger, border ownership, and three
+development demonstration accounts. Apply 014 after the gamification migration.
+These migrations preserve existing application data. Do not rerun the base seed
+to upgrade an existing deployment.

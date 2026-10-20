@@ -2,8 +2,8 @@
 
 from flask import Blueprint
 
-from .projects import login_required, render_project_overview
-
+from ..auth import login_required
+from .projects import render_project_overview
 
 bp = Blueprint("project_time_entries", __name__)
 

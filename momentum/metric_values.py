@@ -2,7 +2,6 @@
 
 from decimal import Decimal, InvalidOperation
 
-
 ACTIVE_SUBSCRIPTION_TIERS = {"trial", "premium"}
 
 # This correlated expression can be appended to any query whose Time Entry
@@ -157,7 +156,11 @@ def prepare_metric_inputs(metrics, source=None):
             metric["value"] = metric.get("saved_value", "")
         return inputs, [], []
 
-    selected_raw = source.getlist("metric_ids") if hasattr(source, "getlist") else source.get("metric_ids", [])
+    selected_raw = (
+        source.getlist("metric_ids")
+        if hasattr(source, "getlist")
+        else source.get("metric_ids", [])
+    )
     if isinstance(selected_raw, str):
         selected_raw = [selected_raw]
     errors = []

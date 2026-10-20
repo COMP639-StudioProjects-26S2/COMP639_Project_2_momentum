@@ -1,6 +1,5 @@
 """Helpers for managing personal labels on Time Entries."""
 
-
 ACTIVE_LABEL_TIERS = {"trial", "premium"}
 
 # This correlated expression can be appended to a Time Entry query whose
@@ -107,7 +106,11 @@ def label_form_state(connection, user_id, entry_id=None):
 
 def label_submission_present(form):
     """Return whether a form attempted to add, remove, or replace labels."""
-    return bool(form.getlist("label_ids")) if hasattr(form, "getlist") else bool(form.get("label_ids"))
+    return (
+        bool(form.getlist("label_ids"))
+        if hasattr(form, "getlist")
+        else bool(form.get("label_ids"))
+    )
 
 
 def prepare_label_inputs(labels, source=None):
@@ -116,7 +119,11 @@ def prepare_label_inputs(labels, source=None):
     if source is None:
         return inputs, [], []
 
-    raw_ids = source.getlist("label_ids") if hasattr(source, "getlist") else source.get("label_ids", [])
+    raw_ids = (
+        source.getlist("label_ids")
+        if hasattr(source, "getlist")
+        else source.get("label_ids", [])
+    )
     if isinstance(raw_ids, str):
         raw_ids = [raw_ids]
     errors = []
@@ -152,7 +159,9 @@ def insert_label_assignments(cursor, entry_id, label_ids):
 
 def sync_label_assignments(cursor, entry_id, label_ids, existing_labels):
     """Replace a Time Entry's labels without touching the Time Entry itself."""
-    existing_ids = {int(label["label_id"]) for label in existing_labels if label.get("selected")}
+    existing_ids = {
+        int(label["label_id"]) for label in existing_labels if label.get("selected")
+    }
     selected_ids = set(label_ids)
     for label_id in existing_ids - selected_ids:
         cursor.execute(

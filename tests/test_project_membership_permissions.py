@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
+
 PROJECT_ID = 101
 
 
@@ -45,7 +46,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
     def test_owner_sees_add_and_remove_controls(self):
         self.select_user(1)
         connection = self.member_page_connection("owner")
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get(self.members_url)
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Add member", response.data)
@@ -58,7 +59,9 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
             with self.subTest(role=role):
                 self.select_user(11)
                 connection = self.member_page_connection(role)
-                with patch("momentum.routes.projects.get_db", return_value=connection):
+                with patch(
+                    "momentum.routes.project_members.get_db", return_value=connection
+                ):
                     response = self.client.get(self.members_url)
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn(b"Add member", response.data)
@@ -70,8 +73,12 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         self.select_user(1)
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.side_effect = ((101, "Shared project"), (2, "available"), (101,))
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        cursor.fetchone.side_effect = (
+            (101, "Shared project"),
+            (2, "available"),
+            (101,),
+        )
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 f"{self.members_url}/add",
                 data={"user_id": "2", "role": "viewer"},
@@ -94,7 +101,9 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
                 connection = MagicMock()
                 cursor = connection.cursor.return_value.__enter__.return_value
                 cursor.fetchone.return_value = None
-                with patch("momentum.routes.projects.get_db", return_value=connection):
+                with patch(
+                    "momentum.routes.project_members.get_db", return_value=connection
+                ):
                     response = self.client.post(
                         f"{self.members_url}/add",
                         data={"user_id": "2", "role": "collaborator"},
@@ -108,7 +117,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.return_value = None
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 f"{self.members_url}/add",
                 data={"user_id": "invalid", "role": "owner"},
@@ -124,7 +133,9 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
                 connection = MagicMock()
                 cursor = connection.cursor.return_value.__enter__.return_value
                 cursor.fetchone.return_value = (role,)
-                with patch("momentum.routes.project_members.get_db", return_value=connection):
+                with patch(
+                    "momentum.routes.project_members.get_db", return_value=connection
+                ):
                     response = self.client.post(f"{self.members_url}/2/remove")
                 self.assertEqual(response.status_code, 403)
                 self.assertEqual(cursor.execute.call_count, 1)
@@ -137,13 +148,15 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
                 connection = MagicMock()
                 cursor = connection.cursor.return_value.__enter__.return_value
                 cursor.fetchone.side_effect = ((role,), (role, role))
-                with patch("momentum.routes.project_members.get_db", return_value=connection):
+                with patch(
+                    "momentum.routes.project_members.get_db", return_value=connection
+                ):
                     response = self.client.post(f"{self.members_url}/{user_id}/remove")
                 self.assertEqual(response.status_code, 302)
                 self.assertIn("/projects", response.headers["Location"])
                 self.assertIn(
                     "DELETE FROM project_members",
-                    cursor.execute.call_args_list[2].args[0],
+                    " ".join(call.args[0] for call in cursor.execute.call_args_list),
                 )
                 connection.commit.assert_called_once()
 
@@ -155,7 +168,10 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(f"{self.members_url}/11/remove")
         self.assertEqual(response.status_code, 302)
-        self.assertIn("DELETE FROM project_members", cursor.execute.call_args_list[2].args[0])
+        self.assertIn(
+            "DELETE FROM project_members",
+            " ".join(call.args[0] for call in cursor.execute.call_args_list),
+        )
         connection.commit.assert_called_once()
 
     def test_owner_cannot_leave_without_transferring_ownership(self):
@@ -173,7 +189,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         self.select_user(1)
         former_owner_connection = self.member_page_connection("collaborator")
         with patch(
-            "momentum.routes.projects.get_db",
+            "momentum.routes.project_members.get_db",
             return_value=former_owner_connection,
         ):
             former_owner_response = self.client.get(self.members_url)
@@ -183,7 +199,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         self.select_user(11)
         new_owner_connection = self.member_page_connection("owner")
         with patch(
-            "momentum.routes.projects.get_db",
+            "momentum.routes.project_members.get_db",
             return_value=new_owner_connection,
         ):
             new_owner_response = self.client.get(self.members_url)
@@ -195,7 +211,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.return_value = None
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get(self.members_url)
         self.assertEqual(response.status_code, 403)
         self.assertEqual(cursor.execute.call_count, 1)
@@ -221,7 +237,7 @@ class ProjectMembershipPermissionTests(unittest.TestCase):
             session["user_id"] = 1
             session["username"] = "demo_user_01"
         connection = self.member_page_connection("owner")
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = client.get(self.members_url)
 
         self.assertEqual(response.status_code, 200)

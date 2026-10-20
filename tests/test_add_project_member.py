@@ -26,7 +26,7 @@ class AddProjectMemberTests(unittest.TestCase):
         cursor.fetchone.return_value = (8, "Alpha")
         cursor.fetchall.return_value = [(2, "casey")]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members/add")
 
         self.assertEqual(response.status_code, 200)
@@ -38,7 +38,7 @@ class AddProjectMemberTests(unittest.TestCase):
         connection, cursor = self.connection()
         cursor.fetchone.return_value = None
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members/add")
 
         self.assertEqual(response.status_code, 403)
@@ -52,7 +52,7 @@ class AddProjectMemberTests(unittest.TestCase):
             (8,),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/members/add",
                 data={"user_id": "2", "role": "collaborator"},

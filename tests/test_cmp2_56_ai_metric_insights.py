@@ -9,8 +9,7 @@ from zoneinfo import ZoneInfo
 
 from momentum import create_app
 from momentum.ai_insights import AIInsightUnavailable, generate_metric_insight
-from momentum.routes.metrics import build_anonymised_insight_summary
-
+from momentum.services.metric_analysis import build_anonymised_insight_summary
 
 METRIC = (11, "Pages written", "pages", "Report output", None, True)
 
@@ -35,9 +34,12 @@ class OpenRouterClientTests(unittest.TestCase):
         response_context = MagicMock()
         response_context.__enter__.return_value = response
 
-        with self.app.app_context(), patch(
-            "momentum.ai_insights.urlopen", return_value=response_context
-        ) as open_url:
+        with (
+            self.app.app_context(),
+            patch(
+                "momentum.ai_insights.urlopen", return_value=response_context
+            ) as open_url,
+        ):
             insight = generate_metric_insight(
                 "estimate",
                 {
@@ -76,12 +78,14 @@ class MetricInsightRouteTests(unittest.TestCase):
             browser_session["user_id"] = 7
             browser_session["username"] = "metric.owner"
             browser_session["subscription_status"] = "premium"
-        self.start = datetime(
-            2026, 10, 1, 9, 0, tzinfo=ZoneInfo("Pacific/Auckland")
-        )
+        self.start = datetime(2026, 10, 1, 9, 0, tzinfo=ZoneInfo("Pacific/Auckland"))
         self.history_rows = [
             ("10", self.start, self.start + timedelta(hours=1)),
-            ("10", self.start - timedelta(days=1), self.start - timedelta(days=1) + timedelta(hours=2)),
+            (
+                "10",
+                self.start - timedelta(days=1),
+                self.start - timedelta(days=1) + timedelta(hours=2),
+            ),
         ]
 
     @staticmethod
@@ -94,10 +98,13 @@ class MetricInsightRouteTests(unittest.TestCase):
 
     def test_estimator_calls_ai_with_anonymous_server_calculated_summary(self):
         connection = self.estimate_database(self.history_rows)
-        with patch("momentum.routes.metrics.get_db", return_value=connection), patch(
-            "momentum.routes.metrics.generate_metric_insight",
-            return_value="Recent output is improving. Plan around the average.",
-        ) as generate:
+        with (
+            patch("momentum.routes.metrics.get_db", return_value=connection),
+            patch(
+                "momentum.routes.metrics.generate_metric_insight",
+                return_value="Recent output is improving. Plan around the average.",
+            ) as generate,
+        ):
             response = self.client.post(
                 "/metrics/estimate",
                 data={
@@ -113,7 +120,10 @@ class MetricInsightRouteTests(unittest.TestCase):
         context_type, summary = generate.call_args.args
         self.assertEqual(context_type, "estimate")
         self.assertEqual(summary["sample_count"], 2)
-        self.assertEqual([item["case"] for item in summary["official_estimates"]], ["Best", "Average", "Worst"])
+        self.assertEqual(
+            [item["case"] for item in summary["official_estimates"]],
+            ["Best", "Average", "Worst"],
+        )
         self.assertNotIn("user_id", summary)
         self.assertNotIn("email", summary)
         self.assertNotIn("task_description", summary)
@@ -122,9 +132,10 @@ class MetricInsightRouteTests(unittest.TestCase):
 
     def test_insufficient_history_does_not_call_ai(self):
         connection = self.estimate_database(self.history_rows[:1])
-        with patch("momentum.routes.metrics.get_db", return_value=connection), patch(
-            "momentum.routes.metrics.generate_metric_insight"
-        ) as generate:
+        with (
+            patch("momentum.routes.metrics.get_db", return_value=connection),
+            patch("momentum.routes.metrics.generate_metric_insight") as generate,
+        ):
             response = self.client.post(
                 "/metrics/estimate",
                 data={
@@ -142,9 +153,12 @@ class MetricInsightRouteTests(unittest.TestCase):
 
     def test_provider_failure_keeps_official_estimates_visible(self):
         connection = self.estimate_database(self.history_rows)
-        with patch("momentum.routes.metrics.get_db", return_value=connection), patch(
-            "momentum.routes.metrics.generate_metric_insight",
-            side_effect=AIInsightUnavailable("AI is temporarily unavailable."),
+        with (
+            patch("momentum.routes.metrics.get_db", return_value=connection),
+            patch(
+                "momentum.routes.metrics.generate_metric_insight",
+                side_effect=AIInsightUnavailable("AI is temporarily unavailable."),
+            ),
         ):
             response = self.client.post(
                 "/metrics/estimate",
@@ -182,12 +196,14 @@ class MetricInsightRouteTests(unittest.TestCase):
         cursor.fetchall.return_value = self.history_rows
         project = {"project_id": 3, "name": "Research", "current_user_role": "owner"}
 
-        with patch("momentum.routes.metrics.get_db", return_value=connection), patch(
-            "momentum.routes.metrics.accessible_project", return_value=project
-        ), patch(
-            "momentum.routes.metrics.generate_metric_insight",
-            return_value="Use two focused sessions and keep a buffer.",
-        ) as generate:
+        with (
+            patch("momentum.routes.metrics.get_db", return_value=connection),
+            patch("momentum.routes.metrics.accessible_project", return_value=project),
+            patch(
+                "momentum.routes.metrics.generate_metric_insight",
+                return_value="Use two focused sessions and keep a buffer.",
+            ) as generate,
+        ):
             response = self.client.post("/metrics/projects/3/tasks/8/insight")
 
         self.assertEqual(response.status_code, 200)
@@ -205,9 +221,11 @@ class MetricInsightRouteTests(unittest.TestCase):
             ("Task", None, 11, Decimal("30"), 99, "latest_10", "Pages", "pages", 99),
         ]
         project = {"project_id": 3, "name": "Research", "current_user_role": "owner"}
-        with patch("momentum.routes.metrics.get_db", return_value=connection), patch(
-            "momentum.routes.metrics.accessible_project", return_value=project
-        ), patch("momentum.routes.metrics.generate_metric_insight") as generate:
+        with (
+            patch("momentum.routes.metrics.get_db", return_value=connection),
+            patch("momentum.routes.metrics.accessible_project", return_value=project),
+            patch("momentum.routes.metrics.generate_metric_insight") as generate,
+        ):
             response = self.client.post("/metrics/projects/3/tasks/8/insight")
         self.assertEqual(response.status_code, 403)
         generate.assert_not_called()
@@ -226,7 +244,9 @@ class AnonymousSummaryTests(unittest.TestCase):
             ],
         }
         summary = build_anonymised_insight_summary(result, rows)
-        self.assertEqual(summary["historical_rates_per_hour_oldest_to_newest"], ["5.00"])
+        self.assertEqual(
+            summary["historical_rates_per_hour_oldest_to_newest"], ["5.00"]
+        )
         self.assertEqual(
             set(summary),
             {

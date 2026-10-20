@@ -29,9 +29,9 @@ class FreeMemberLimitTests(unittest.TestCase):
         cursor.execute.side_effect = [None, None, psycopg2.DatabaseError(), None]
 
         with (
-            patch("momentum.routes.projects.get_db", return_value=connection),
+            patch("momentum.routes.project_members.get_db", return_value=connection),
             patch(
-                "momentum.routes.projects.member_limit_error_message",
+                "momentum.routes.project_members.member_limit_error_message",
                 return_value=(
                     "You have reached the Free plan limit of five other project "
                     "members. Remove a member or cancel a pending invitation before "
@@ -57,12 +57,40 @@ class FreeMemberLimitTests(unittest.TestCase):
         cursor.fetchone.return_value = (8, "Alpha")
         cursor.fetchall.return_value = [(2, "casey")]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members/add")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"up to five other members", response.data)
         self.assertIn(b"Trial and Premium", response.data)
+
+    def test_invitation_write_failures_roll_back_without_leaking_database_details(self):
+        for failing_statement in (
+            "DELETE FROM project_member_opt_outs",
+            "INSERT INTO project_members",
+            "INSERT INTO project_member_grants",
+        ):
+            with self.subTest(statement=failing_statement):
+                connection, cursor = self.connection()
+                cursor.fetchone.side_effect = [(8, "Alpha"), (2, "casey"), (8,)]
+                cursor.fetchall.return_value = [(3, "riley")]
+
+                def execute(query, _parameters):
+                    if failing_statement in query:
+                        raise psycopg2.DatabaseError("private database details")
+
+                cursor.execute.side_effect = execute
+                with patch(
+                    "momentum.routes.project_members.get_db", return_value=connection
+                ):
+                    response = self.client.post(
+                        "/projects/8/members/add",
+                        data={"user_id": "2", "role": "collaborator"},
+                    )
+                self.assertEqual(response.status_code, 409)
+                self.assertNotIn(b"private database details", response.data)
+                connection.rollback.assert_called_once()
+                connection.commit.assert_not_called()
 
 
 if __name__ == "__main__":

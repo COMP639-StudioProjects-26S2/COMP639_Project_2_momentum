@@ -1,62 +1,18 @@
 """Account registration, login, logout, and password-management routes."""
 
-import re
-
-from flask import Blueprint, flash, redirect, render_template, request, url_for, session
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from psycopg2 import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..db import get_db
 from ..rewards import BORDERS
+from ..services.account_validation import (
+    validate_password_strength,
+    validate_registration,
+)
 from ..subscription_state import store_subscription_session
 
-
 bp = Blueprint("auth", __name__)
-
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def validate_password_strength(password):
-    """Return the shared registration/change-password strength error."""
-    character_types = sum(
-        (
-            any(character.islower() for character in password),
-            any(character.isupper() for character in password),
-            any(character.isdigit() for character in password),
-            any(not character.isalnum() for character in password),
-        )
-    )
-    if len(password) < 8 or character_types < 2:
-        return [
-            "Password must be at least 8 characters and use at least two character types."
-        ]
-    return []
-
-
-def validate_registration(form):
-    """Return field-independent validation messages for a registration form."""
-    username = form.get("username", "").strip()
-    email = form.get("email", "").strip()
-    password = form.get("password", "")
-    confirm_password = form.get("confirm_password", "")
-    errors = []
-
-    if not username:
-        errors.append("Enter a username.")
-    elif len(username) > 50:
-        errors.append("Username must be 50 characters or fewer.")
-
-    if not email:
-        errors.append("Enter an email address.")
-    elif len(email) > 254 or not EMAIL_PATTERN.fullmatch(email):
-        errors.append("Enter a valid email address.")
-
-    errors.extend(validate_password_strength(password))
-
-    if password != confirm_password:
-        errors.append("The passwords do not match. Enter them again.")
-
-    return errors
 
 
 def safe_form_values(form):
@@ -102,7 +58,9 @@ def register():
             render_template(
                 "auth/register.html",
                 form=form,
-                errors=["That username or email address is already registered. Use a different one."],
+                errors=[
+                    "That username or email address is already registered. Use a different one."
+                ],
             ),
             409,
         )
@@ -155,9 +113,13 @@ def login():
         session.clear()
         session["user_id"] = user[0]
         session["username"] = user[1]
-        session["timezone"] = user[3] if len(user) > 3 and user[3] else "Pacific/Auckland"
+        session["timezone"] = (
+            user[3] if len(user) > 3 and user[3] else "Pacific/Auckland"
+        )
         session["has_profile_image"] = bool(len(user) > 4 and user[4])
-        session["profile_border"] = user[11] if len(user) > 11 and user[11] in BORDERS else "default"
+        session["profile_border"] = (
+            user[11] if len(user) > 11 and user[11] in BORDERS else "default"
+        )
         status = user[5] if len(user) > 5 else "free"
         if status == "trial":
             expires_at = user[6] if len(user) > 6 else None
@@ -234,7 +196,9 @@ def change_password():
         and new_password
         and check_password_hash(user[0], new_password)
     ):
-        errors.append("Choose a new password that is different from your current password.")
+        errors.append(
+            "Choose a new password that is different from your current password."
+        )
 
     if errors:
         return render_template("auth/change_password.html", errors=errors), 400
@@ -249,15 +213,16 @@ def change_password():
     return redirect(url_for("profile.profile"))
 
 
-@bp.route('/logout')
+@bp.route("/logout")
 def logout():
     """Logs out the current user and clears session data."""
     # AC 2: Clear session so user becomes a visitor
     session.clear()
     flash("You have been logged out.", "success")
-    
+
     # AC 2: Return to homepage as a visitor
-    return redirect(url_for('home'))
+    return redirect(url_for("home"))
+
 
 @bp.after_app_request
 def add_no_cache_headers(response):
@@ -265,7 +230,9 @@ def add_no_cache_headers(response):
     Fulfills AC 3: Forces browsers NOT to cache pages locally.
     This prevents users from seeing protected pages when clicking the 'Back' button after logging out.
     """
-    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
-    response.headers['Pragma'] = 'no-cache'
-    response.headers['Expires'] = '-1'
+    response.headers["Cache-Control"] = (
+        "no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0"
+    )
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "-1"
     return response

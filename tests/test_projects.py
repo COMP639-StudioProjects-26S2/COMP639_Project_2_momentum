@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
-from momentum.routes.projects import project_collection_tree
+from momentum.services.projects import project_collection_tree
 
 
 class ProjectListTests(unittest.TestCase):
@@ -48,7 +48,11 @@ class ProjectListTests(unittest.TestCase):
         ):
             self.assertIn(project_name, response.data)
             self.assertIn(role, response.data)
-        for heading in (b"Projects I own", b"Projects I collaborate on", b"Projects I can view"):
+        for heading in (
+            b"Projects I own",
+            b"Projects I collaborate on",
+            b"Projects I can view",
+        ):
             self.assertIn(heading, response.data)
 
         query, values = cursor.execute.call_args.args
@@ -77,7 +81,9 @@ class ProjectListTests(unittest.TestCase):
             [(2, "New collaboration", "Collaborator")],
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection) as get_db:
+        with patch(
+            "momentum.routes.projects.get_db", return_value=connection
+        ) as get_db:
             first_response = self.client.get("/projects")
             second_response = self.client.get("/projects")
 
@@ -113,11 +119,13 @@ class ProjectListTests(unittest.TestCase):
 
     def test_list_groups_sub_projects_beneath_their_parent(self):
         self.log_in()
-        connection, _cursor = self.connection_with_rows([
-            (1, "Website programme", "Owner", None, None, None),
-            (2, "Discovery", "Owner", None, None, 1),
-            (3, "Handover", "Owner", None, None, 1),
-        ])
+        connection, _cursor = self.connection_with_rows(
+            [
+                (1, "Website programme", "Owner", None, None, None),
+                (2, "Discovery", "Owner", None, None, 1),
+                (3, "Handover", "Owner", None, None, 1),
+            ]
+        )
 
         with patch("momentum.routes.projects.get_db", return_value=connection):
             response = self.client.get("/projects")
@@ -137,11 +145,13 @@ class ProjectListTests(unittest.TestCase):
 
     def test_list_offers_expand_control_for_deeper_nested_projects(self):
         self.log_in()
-        connection, _cursor = self.connection_with_rows([
-            (1, "Programme", "Owner", None, None, None),
-            (2, "Phase one", "Owner", None, None, 1),
-            (3, "Research", "Owner", None, None, 2),
-        ])
+        connection, _cursor = self.connection_with_rows(
+            [
+                (1, "Programme", "Owner", None, None, None),
+                (2, "Phase one", "Owner", None, None, 1),
+                (3, "Research", "Owner", None, None, 2),
+            ]
+        )
 
         with patch("momentum.routes.projects.get_db", return_value=connection):
             response = self.client.get("/projects")

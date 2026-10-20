@@ -9,12 +9,11 @@ from zoneinfo import ZoneInfo
 from werkzeug.datastructures import MultiDict
 
 from momentum import create_app
-from momentum.routes.metrics import (
+from momentum.services.metric_analysis import (
     build_productivity_chart,
     calculate_duration_estimates,
     validate_estimator_form,
 )
-
 
 METRIC = (11, "Pages written", "pages", "Report output", None, True)
 
@@ -43,15 +42,19 @@ class DurationEstimatorCalculationTests(unittest.TestCase):
     def test_best_average_and_worst_use_rate_statistics(self):
         start = datetime(2026, 10, 1, 9, 0, tzinfo=ZoneInfo("Pacific/Auckland"))
         rows = [
-            ("10", start, start + timedelta(hours=1)),   # 10 pages/hour
-            ("10", start, start + timedelta(hours=2)),   # 5 pages/hour
-            ("10", start, start + timedelta(hours=4)),   # 2.5 pages/hour
+            ("10", start, start + timedelta(hours=1)),  # 10 pages/hour
+            ("10", start, start + timedelta(hours=2)),  # 5 pages/hour
+            ("10", start, start + timedelta(hours=4)),  # 2.5 pages/hour
         ]
         estimates = calculate_duration_estimates(rows, Decimal("30"))
 
-        self.assertEqual([item["label"] for item in estimates], ["Best", "Average", "Worst"])
+        self.assertEqual(
+            [item["label"] for item in estimates], ["Best", "Average", "Worst"]
+        )
         self.assertEqual(estimates[0]["hours"], Decimal("3"))
-        self.assertEqual(estimates[1]["hours"].quantize(Decimal("0.01")), Decimal("5.14"))
+        self.assertEqual(
+            estimates[1]["hours"].quantize(Decimal("0.01")), Decimal("5.14")
+        )
         self.assertEqual(estimates[2]["hours"], Decimal("12"))
 
     def test_one_valid_record_returns_one_labelled_estimate(self):
@@ -90,9 +93,7 @@ class DurationEstimatorRouteTests(unittest.TestCase):
             browser_session["user_id"] = 7
             browser_session["username"] = "metric.owner"
             browser_session["subscription_status"] = "premium"
-        self.start = datetime(
-            2026, 10, 1, 9, 0, tzinfo=ZoneInfo("Pacific/Auckland")
-        )
+        self.start = datetime(2026, 10, 1, 9, 0, tzinfo=ZoneInfo("Pacific/Auckland"))
 
     @staticmethod
     def database(tier="premium", fetchall_values=None):
@@ -126,7 +127,9 @@ class DurationEstimatorRouteTests(unittest.TestCase):
         self.assertIn(b"Latest 10 records", response.data)
         self.assertIn(b"Historical productivity", response.data)
         self.assertIn(b"pages per hour, from oldest to newest", response.data)
-        self.assertIn(b'<details class="metric-productivity-chart mt-3">', response.data)
+        self.assertIn(
+            b'<details class="metric-productivity-chart mt-3">', response.data
+        )
         self.assertIn(b"metric-productivity-chart-toggle", response.data)
         self.assertIn(b"metric-chart-line", response.data)
         self.assertIn(b"metric-chart-area", response.data)

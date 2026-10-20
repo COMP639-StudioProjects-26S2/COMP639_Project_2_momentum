@@ -6,20 +6,41 @@ from .streaks import WEEKDAY_STREAK_CTES
 
 STREAK_MILESTONES = ((3, 25), (5, 60), (10, 150))
 BORDERS = {
-    "blue": {"name": "Momentum Blue", "price": 25,
-             "description": "A crisp blue ring inspired by Momentum's primary colour."},
-    "bronze": {"name": "Bronze", "price": 50,
-               "description": "Warm copper tones with a subtle metallic finish."},
-    "teal": {"name": "Teal Current", "price": 75,
-             "description": "A double teal ring for steady progress."},
-    "silver": {"name": "Silver", "price": 100,
-               "description": "A polished silver ring with cool navy undertones."},
-    "sunrise": {"name": "Momentum Sunrise", "price": 150,
-                "description": "Navy, teal and warm orange in one signature frame."},
-    "gold": {"name": "Gold", "price": 200,
-             "description": "A rich gold frame to celebrate your consistency."},
-    "shining": {"name": "Shining", "price": 300,
-                "description": "A flowing gold and teal shimmer for standout progress."},
+    "blue": {
+        "name": "Momentum Blue",
+        "price": 25,
+        "description": "A crisp blue ring inspired by Momentum's primary colour.",
+    },
+    "bronze": {
+        "name": "Bronze",
+        "price": 50,
+        "description": "Warm copper tones with a subtle metallic finish.",
+    },
+    "teal": {
+        "name": "Teal Current",
+        "price": 75,
+        "description": "A double teal ring for steady progress.",
+    },
+    "silver": {
+        "name": "Silver",
+        "price": 100,
+        "description": "A polished silver ring with cool navy undertones.",
+    },
+    "sunrise": {
+        "name": "Momentum Sunrise",
+        "price": 150,
+        "description": "Navy, teal and warm orange in one signature frame.",
+    },
+    "gold": {
+        "name": "Gold",
+        "price": 200,
+        "description": "A rich gold frame to celebrate your consistency.",
+    },
+    "shining": {
+        "name": "Shining",
+        "price": 300,
+        "description": "A flowing gold and teal shimmer for standout progress.",
+    },
 }
 
 
@@ -86,8 +107,15 @@ def award_streak_coins(connection, user_id):
             UPDATE reward_wallets SET balance = balance +
                 COALESCE((SELECT SUM(amount) FROM awarded), 0)
             WHERE user_id = %s""",
-            (user_id, user_id, *(value for pair in STREAK_MILESTONES for value in pair),
-             user_id, user_id, user_id, user_id),
+            (
+                user_id,
+                user_id,
+                *(value for pair in STREAK_MILESTONES for value in pair),
+                user_id,
+                user_id,
+                user_id,
+                user_id,
+            ),
         )
 
 

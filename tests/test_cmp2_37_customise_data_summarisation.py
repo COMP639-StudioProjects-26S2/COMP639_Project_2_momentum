@@ -7,14 +7,45 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from momentum import create_app
-from momentum.routes.reports import summarise_custom_export_data
-
+from momentum.services.reporting import summarise_custom_export_data
 
 ENTRIES = [
-    ("Alpha", "alex", "2026-10-01 09:00:00", "2026-10-01 10:30:00", "Build", "A", "1.50"),
-    ("Alpha", "alex", "2026-10-01 13:00:00", "2026-10-01 13:45:00", "Review", "B", "0.75"),
-    ("Beta", "alex", "2026-10-01 14:00:00", "2026-10-01 16:00:00", "Build", "C", "2.00"),
-    ("Alpha", "alex", "2026-10-02 09:00:00", "2026-10-02 09:30:00", "Build", "D", "0.50"),
+    (
+        "Alpha",
+        "alex",
+        "2026-10-01 09:00:00",
+        "2026-10-01 10:30:00",
+        "Build",
+        "A",
+        "1.50",
+    ),
+    (
+        "Alpha",
+        "alex",
+        "2026-10-01 13:00:00",
+        "2026-10-01 13:45:00",
+        "Review",
+        "B",
+        "0.75",
+    ),
+    (
+        "Beta",
+        "alex",
+        "2026-10-01 14:00:00",
+        "2026-10-01 16:00:00",
+        "Build",
+        "C",
+        "2.00",
+    ),
+    (
+        "Alpha",
+        "alex",
+        "2026-10-02 09:00:00",
+        "2026-10-02 09:30:00",
+        "Build",
+        "D",
+        "0.50",
+    ),
 ]
 
 
@@ -28,10 +59,22 @@ class CustomDataSummarisationTests(unittest.TestCase):
 
     def patches(self, entries=None):
         return (
-            patch("momentum.routes.reports.effective_subscription_tier", return_value="premium"),
-            patch("momentum.routes.reports.get_custom_exportable_projects", return_value=[(1, "Alpha", False), (2, "Beta", False)]),
-            patch("momentum.routes.reports.valid_custom_export_projects", return_value=True),
-            patch("momentum.routes.reports.get_custom_export_data", return_value=ENTRIES if entries is None else entries),
+            patch(
+                "momentum.routes.reports.effective_subscription_tier",
+                return_value="premium",
+            ),
+            patch(
+                "momentum.routes.reports.get_custom_exportable_projects",
+                return_value=[(1, "Alpha", False), (2, "Beta", False)],
+            ),
+            patch(
+                "momentum.routes.reports.valid_custom_export_projects",
+                return_value=True,
+            ),
+            patch(
+                "momentum.routes.reports.get_custom_export_data",
+                return_value=ENTRIES if entries is None else entries,
+            ),
         )
 
     @staticmethod
@@ -54,9 +97,15 @@ class CustomDataSummarisationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Individual entries", response.data)
         self.assertIn(b"Daily totals", response.data)
-        for group in (b'group_by" value="project"', b'group_by" value="activity"', b'group_by" value="user"'):
+        for group in (
+            b'group_by" value="project"',
+            b'group_by" value="activity"',
+            b'group_by" value="user"',
+        ):
             self.assertIn(group, response.data)
-        self.assertIn(b"Detailed fields are unavailable for daily totals", response.data)
+        self.assertIn(
+            b"Detailed fields are unavailable for daily totals", response.data
+        )
 
     def test_daily_summary_without_groups_returns_one_total_per_day(self):
         fields, rows = summarise_custom_export_data(ENTRIES, [])
@@ -65,7 +114,9 @@ class CustomDataSummarisationTests(unittest.TestCase):
         self.assertEqual(rows, [["2026-10-01", "4.25"], ["2026-10-02", "0.50"]])
 
     def test_daily_summary_supports_any_grouping_combination(self):
-        fields, rows = summarise_custom_export_data(ENTRIES, ["user", "project", "activity"])
+        fields, rows = summarise_custom_export_data(
+            ENTRIES, ["user", "project", "activity"]
+        )
 
         self.assertEqual(fields, ["date", "project", "activity", "user", "duration"])
         self.assertIn(["2026-10-01", "Alpha", "Build", "alex", "1.50"], rows)
@@ -79,10 +130,17 @@ class CustomDataSummarisationTests(unittest.TestCase):
         self.assertEqual(summary_total, detail_total)
 
     def test_entry_crossing_midnight_is_split_between_calendar_days(self):
-        crossing_entry = [(
-            "Alpha", "alex", "2026-10-01 23:30:00",
-            "2026-10-02 01:00:00", "Build", "Late work", "1.50",
-        )]
+        crossing_entry = [
+            (
+                "Alpha",
+                "alex",
+                "2026-10-01 23:30:00",
+                "2026-10-02 01:00:00",
+                "Build",
+                "Late work",
+                "1.50",
+            )
+        ]
 
         fields, rows = summarise_custom_export_data(crossing_entry, [])
 
@@ -114,7 +172,9 @@ class CustomDataSummarisationTests(unittest.TestCase):
             )
 
         rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
-        self.assertEqual(rows, [["Project", "Activity", "Duration"], ["Alpha", "Build", "1.50"]])
+        self.assertEqual(
+            rows, [["Project", "Activity", "Duration"], ["Alpha", "Build", "1.50"]]
+        )
 
     def test_modified_unsupported_group_is_rejected_before_data_query(self):
         tier, projects, valid, data = self.patches()

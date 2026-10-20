@@ -73,7 +73,9 @@ def generate_metric_insight(context_type, summary):
                 "content": (
                     f"Insight context: {context_type}. Explain this anonymous "
                     "server-calculated summary:\n"
-                    + json.dumps(safe_summary, ensure_ascii=False, separators=(",", ":"))
+                    + json.dumps(
+                        safe_summary, ensure_ascii=False, separators=(",", ":")
+                    )
                 ),
             },
         ],

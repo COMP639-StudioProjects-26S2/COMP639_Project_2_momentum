@@ -15,12 +15,14 @@ from flask import (
 )
 
 from ..achievements import award_achievements, queue_achievement_notifications
-from ..metrics import save_actual
+from ..auth import login_required
 from ..db import get_db
+from ..metrics import save_actual
+from ..project_access import accessible_project
+from ..services.tasks import task_is_overdue
+from ..subscription_state import has_premium_access
 from ..time_entry_validation import has_overlapping_time_entry
-from .project_tasks import has_active_task_tier, task_is_overdue
-from .projects import accessible_project, login_required
-from .time_entries import user_time_zone
+from ..timezones import user_time_zone
 
 bp = Blueprint("task_work_sessions", __name__)
 ACTION_ROLES = {"owner", "collaborator"}
@@ -252,7 +254,7 @@ def task_work(project_id):
         can_manage_tasks = (
             project["current_user_role"] in ACTION_ROLES and not project["is_archived"]
         )
-        can_create_task = can_manage_tasks and has_active_task_tier(
+        can_create_task = can_manage_tasks and has_premium_access(
             cursor, session["user_id"]
         )
         cursor.execute(

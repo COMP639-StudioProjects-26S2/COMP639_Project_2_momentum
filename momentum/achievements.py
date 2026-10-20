@@ -2,9 +2,8 @@
 
 from flask import flash, has_request_context, session
 
-from .streaks import WEEKDAY_STREAK_CTES
 from .rewards import award_streak_coins
-
+from .streaks import WEEKDAY_STREAK_CTES
 
 ACHIEVEMENT_METRICS = {
     "owned_projects": "Projects owned",
@@ -193,11 +192,7 @@ def award_achievements(connection, user_id, trigger_type, project_id=None):
             }
             for row in cursor.fetchall()
         ]
-        if (
-            unlocked
-            and has_request_context()
-            and session.get("user_id") == user_id
-        ):
+        if unlocked and has_request_context() and session.get("user_id") == user_id:
             latest = unlocked[-1]
             session["recent_achievement"] = {
                 "name": latest["name"],

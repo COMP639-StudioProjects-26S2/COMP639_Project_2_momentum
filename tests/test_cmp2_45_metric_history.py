@@ -6,8 +6,7 @@ from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from momentum import create_app
-from momentum.routes.metrics import history_entry_from_row
-
+from momentum.services.metric_analysis import history_entry_from_row
 
 METRIC = (11, "Pages written", "pages", "Report output", None, True)
 
@@ -63,9 +62,15 @@ class MetricHistoryTests(unittest.TestCase):
         self.assertNotIn(b"Tracked time", response.data)
         self.assertNotIn(b"Average rate", response.data)
         self.assertNotIn(b"Rate = quantity", response.data)
-        self.assertLess(response.data.index(b"Pages written"), response.data.index(b"Entries"))
-        self.assertLess(response.data.index(b"Entries"), response.data.index(b"Total output"))
-        self.assertLess(response.data.index(b"Total output"), response.data.index(b"<table"))
+        self.assertLess(
+            response.data.index(b"Pages written"), response.data.index(b"Entries")
+        )
+        self.assertLess(
+            response.data.index(b"Entries"), response.data.index(b"Total output")
+        )
+        self.assertLess(
+            response.data.index(b"Total output"), response.data.index(b"<table")
+        )
         self.assertNotIn(b'aria-label="Breadcrumb"', response.data)
         history_query, parameters = cursor.execute.call_args_list[-1].args
         self.assertIn("md.user_id = %s", history_query)
@@ -75,9 +80,7 @@ class MetricHistoryTests(unittest.TestCase):
 
     def test_rate_is_recalculated_when_value_or_duration_changes(self):
         original = history_entry_from_row(self.history_row(value="12"), "pages")
-        edited_value = history_entry_from_row(
-            self.history_row(value="16"), "pages"
-        )
+        edited_value = history_entry_from_row(self.history_row(value="16"), "pages")
         edited_time = history_entry_from_row(
             self.history_row(value="12", end_hour=13), "pages"
         )

@@ -3,11 +3,20 @@
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+from ..auth import login_required
 from ..db import get_db
-from .projects import login_required
-
+from ..subscription_state import has_premium_access
 
 bp = Blueprint("tracking_goals", __name__, url_prefix="/goals")
 
@@ -20,7 +29,11 @@ MINIMUM_HOURS = Decimal("0.25")
 
 def _hours_text(target_minutes):
     hours = Decimal(target_minutes) / 60
-    return str(int(hours)) if hours == hours.to_integral_value() else str(hours.normalize())
+    return (
+        str(int(hours))
+        if hours == hours.to_integral_value()
+        else str(hours.normalize())
+    )
 
 
 def goal_form(source, current_goals=None):
@@ -54,9 +67,9 @@ def goal_form(source, current_goals=None):
                 target_minutes = int(minutes)
             except (InvalidOperation, ValueError):
                 errors.append(
-                    f'{settings["label"]} goal must be between '
-                    f'{_hours_text(MINIMUM_HOURS * 60)} and '
-                    f'{_hours_text(settings["maximum_hours"] * 60)} hours, '
+                    f"{settings['label']} goal must be between "
+                    f"{_hours_text(MINIMUM_HOURS * 60)} and "
+                    f"{_hours_text(settings['maximum_hours'] * 60)} hours, "
                     "in whole minutes."
                 )
 
@@ -83,12 +96,6 @@ def _current_goals(cursor, user_id):
         row[1]: {"goal_id": row[0], "target_minutes": row[2]}
         for row in cursor.fetchall()
     }
-
-
-def _has_goal_access(cursor, user_id):
-    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
-    row = cursor.fetchone()
-    return bool(row and row[0] in {"trial", "premium"})
 
 
 def _minutes_text(minutes):
@@ -188,7 +195,7 @@ def progress():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        has_access = _has_goal_access(cursor, user_id)
+        has_access = has_premium_access(cursor, user_id)
         goals = _goal_progress(cursor, user_id) if has_access else []
 
     return render_template(
@@ -205,7 +212,7 @@ def settings():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        has_access = _has_goal_access(cursor, user_id)
+        has_access = has_premium_access(cursor, user_id)
         current_goals = _current_goals(cursor, user_id)
 
     if not has_access:
@@ -257,7 +264,7 @@ def settings():
     with connection.cursor() as cursor:
         # Recheck entitlement at the write boundary in case access changed
         # between displaying and submitting the form.
-        if not _has_goal_access(cursor, user_id):
+        if not has_premium_access(cursor, user_id):
             abort(403)
         for goal_type, value in form.items():
             existing = current_goals.get(goal_type)

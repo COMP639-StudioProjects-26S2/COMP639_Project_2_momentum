@@ -2,12 +2,29 @@
 
 import secrets
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+from ..auth import login_required
 from ..db import get_db
-from ..rewards import BORDERS, STREAK_MILESTONES, award_streak_coins, equip_border, purchase_border
+from ..repositories.profiles import fetch_profile
+from ..rewards import (
+    BORDERS,
+    STREAK_MILESTONES,
+    award_streak_coins,
+    equip_border,
+    purchase_border,
+)
 from ..streaks import fetch_streak_summary
-from .profile import fetch_profile, login_required
+from ..subscription_state import has_premium_access
 
 bp = Blueprint("rewards", __name__, url_prefix="/rewards")
 
@@ -15,9 +32,7 @@ bp = Blueprint("rewards", __name__, url_prefix="/rewards")
 def has_reward_access(connection, user_id):
     """Check effective access in SQL rather than trusting stale session state."""
     with connection.cursor() as cursor:
-        cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
-        row = cursor.fetchone()
-    return bool(row and row[0] in {"trial", "premium"})
+        return has_premium_access(cursor, user_id)
 
 
 def premium_redirect():
@@ -38,9 +53,15 @@ def shop():
         abort(404)
     award_streak_coins(connection, user_id)
     with connection.cursor() as cursor:
-        cursor.execute("SELECT balance, equipped_border FROM reward_wallets WHERE user_id = %s", (user_id,))
+        cursor.execute(
+            "SELECT balance, equipped_border FROM reward_wallets WHERE user_id = %s",
+            (user_id,),
+        )
         balance, equipped = cursor.fetchone()
-        cursor.execute("SELECT border_key FROM owned_profile_borders WHERE user_id = %s", (user_id,))
+        cursor.execute(
+            "SELECT border_key FROM owned_profile_borders WHERE user_id = %s",
+            (user_id,),
+        )
         owned = {row[0] for row in cursor.fetchall()}
         streaks = fetch_streak_summary(cursor, user_id)
         cursor.execute(
@@ -50,15 +71,25 @@ def shop():
             (profile["timezone"], user_id, history_page() * 20),
         )
         history = cursor.fetchall()
-        cursor.execute("SELECT COUNT(*) FROM coin_transactions WHERE user_id = %s", (user_id,))
+        cursor.execute(
+            "SELECT COUNT(*) FROM coin_transactions WHERE user_id = %s", (user_id,)
+        )
         total = cursor.fetchone()[0]
     connection.commit()
     session["profile_border"] = equipped if equipped in BORDERS else "default"
     session.setdefault("reward_csrf", secrets.token_urlsafe(32))
     return render_template(
-        "rewards/shop.html", profile=profile, balance=balance, equipped=equipped,
-        owned=owned, borders=BORDERS, milestones=STREAK_MILESTONES, streaks=streaks,
-        history=history, page=history_page(), has_next=(history_page() + 1) * 20 < total,
+        "rewards/shop.html",
+        profile=profile,
+        balance=balance,
+        equipped=equipped,
+        owned=owned,
+        borders=BORDERS,
+        milestones=STREAK_MILESTONES,
+        streaks=streaks,
+        history=history,
+        page=history_page(),
+        has_next=(history_page() + 1) * 20 < total,
     )
 
 
@@ -82,7 +113,9 @@ def change_reward(action):
         return premium_redirect()
     key = request.form.get("border_key", "")
     with connection.cursor() as cursor:
-        error = (purchase_border if action == "purchase" else equip_border)(cursor, session["user_id"], key)
+        error = (purchase_border if action == "purchase" else equip_border)(
+            cursor, session["user_id"], key
+        )
     if error:
         connection.rollback()
         flash(error, "warning")
@@ -90,5 +123,10 @@ def change_reward(action):
         connection.commit()
         if action == "equip":
             session["profile_border"] = key
-        flash("Border purchased. You can now equip it." if action == "purchase" else "Profile border updated.", "success")
+        flash(
+            "Border purchased. You can now equip it."
+            if action == "purchase"
+            else "Profile border updated.",
+            "success",
+        )
     return redirect(url_for("rewards.shop"))

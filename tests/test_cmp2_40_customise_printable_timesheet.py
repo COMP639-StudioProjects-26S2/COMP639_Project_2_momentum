@@ -6,8 +6,7 @@ from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from momentum import create_app
-from momentum.routes.timesheet_export import _date_text, _duration_text, _time_text
-
+from momentum.services.timesheets import _date_text, _duration_text, _time_text
 
 LOCAL_TIME_ZONE = ZoneInfo("Pacific/Auckland")
 
@@ -35,7 +34,15 @@ class CustomPrintableTimesheetTests(unittest.TestCase):
             "start_date": "2026-09-01",
             "end_date": "2026-09-30",
             "columns": ["duration", "date", "activity"],
-            "column_order": ["duration", "date", "activity", "start", "end", "project_name", "description"],
+            "column_order": [
+                "duration",
+                "date",
+                "activity",
+                "start",
+                "end",
+                "project_name",
+                "description",
+            ],
             "date_format": "ymd",
             "time_format": "12",
             "duration_format": "decimal",
@@ -43,17 +50,27 @@ class CustomPrintableTimesheetTests(unittest.TestCase):
         }
 
     def test_form_offers_columns_order_controls_and_formats(self):
-        with patch("momentum.routes.timesheet_export.get_db", return_value=self.connection()):
+        with patch(
+            "momentum.routes.timesheet_export.get_db", return_value=self.connection()
+        ):
             response = self.client.get("/timesheet/printable")
 
         self.assertEqual(response.status_code, 200)
-        for value in (b"Timesheet columns", b"Move Date up", b"DD/MM/YYYY", b"12-hour", b"Clock format"):
+        for value in (
+            b"Timesheet columns",
+            b"Move Date up",
+            b"DD/MM/YYYY",
+            b"12-hour",
+            b"Clock format",
+        ):
             self.assertIn(value, response.data)
 
     def test_at_least_one_column_must_remain_selected(self):
         form = self.form()
         form.pop("columns")
-        with patch("momentum.routes.timesheet_export.get_db", return_value=self.connection()):
+        with patch(
+            "momentum.routes.timesheet_export.get_db", return_value=self.connection()
+        ):
             response = self.client.post("/timesheet/printable", data=form)
 
         self.assertEqual(response.status_code, 400)
@@ -61,13 +78,23 @@ class CustomPrintableTimesheetTests(unittest.TestCase):
 
     def test_preview_uses_selected_order_and_display_formats(self):
         start = datetime(2026, 9, 2, 14, 5, tzinfo=LOCAL_TIME_ZONE)
-        row = (3, "Project Alpha", start, start + timedelta(hours=2, minutes=45), "Design", "Private detail")
-        with patch("momentum.routes.timesheet_export.get_db", return_value=self.connection([row])):
+        row = (
+            3,
+            "Project Alpha",
+            start,
+            start + timedelta(hours=2, minutes=45),
+            "Design",
+            "Private detail",
+        )
+        with patch(
+            "momentum.routes.timesheet_export.get_db",
+            return_value=self.connection([row]),
+        ):
             response = self.client.post("/timesheet/printable", data=self.form())
 
         self.assertEqual(response.status_code, 200)
         page = response.data.decode()
-        report = page[page.index("printable-timesheet-header"):]
+        report = page[page.index("printable-timesheet-header") :]
         self.assertLess(report.index(">Duration<"), report.index(">Date<"))
         self.assertLess(report.index(">Date<"), report.index(">Activity<"))
         self.assertNotIn(">Description<", report)
@@ -77,10 +104,23 @@ class CustomPrintableTimesheetTests(unittest.TestCase):
 
     def test_html_and_pdf_share_the_custom_order_and_values(self):
         start = datetime(2026, 9, 2, 14, 5, tzinfo=LOCAL_TIME_ZONE)
-        row = (3, "Project Alpha", start, start + timedelta(hours=2, minutes=45), "Design", None)
-        with patch("momentum.routes.timesheet_export.get_db", return_value=self.connection([row])):
+        row = (
+            3,
+            "Project Alpha",
+            start,
+            start + timedelta(hours=2, minutes=45),
+            "Design",
+            None,
+        )
+        with patch(
+            "momentum.routes.timesheet_export.get_db",
+            return_value=self.connection([row]),
+        ):
             html = self.client.post("/timesheet/printable", data=self.form("html"))
-        with patch("momentum.routes.timesheet_export.get_db", return_value=self.connection([row])):
+        with patch(
+            "momentum.routes.timesheet_export.get_db",
+            return_value=self.connection([row]),
+        ):
             pdf = self.client.post("/timesheet/printable", data=self.form("pdf"))
 
         self.assertIn(b"Duration", html.data)

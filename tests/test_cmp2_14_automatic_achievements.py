@@ -18,17 +18,17 @@ class AutomaticAchievementTests(unittest.TestCase):
     def test_evaluator_updates_active_progress_and_returns_new_awards(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value
-        cursor.fetchall.return_value = [(
-            3,
-            "First Project",
-            "Create your first project.",
-            10,
-            "/static/images/achievements/folder-check.svg",
-        )]
+        cursor.fetchall.return_value = [
+            (
+                3,
+                "First Project",
+                "Create your first project.",
+                10,
+                "/static/images/achievements/folder-check.svg",
+            )
+        ]
 
-        result = award_achievements(
-            connection, 7, "owned_projects", project_id=22
-        )
+        result = award_achievements(connection, 7, "owned_projects", project_id=22)
 
         query, values = cursor.execute.call_args.args
         self.assertIn("AND ad.is_active", query)
@@ -40,13 +40,15 @@ class AutomaticAchievementTests(unittest.TestCase):
         self.assertEqual(values, (7, 7, 7, 7, 22))
         self.assertEqual(
             result,
-            [{
-                "achievement_id": 3,
-                "name": "First Project",
-                "reason": "Create your first project.",
-                "points": 10,
-                "icon_path": "/static/images/achievements/folder-check.svg",
-            }],
+            [
+                {
+                    "achievement_id": 3,
+                    "name": "First Project",
+                    "reason": "Create your first project.",
+                    "points": 10,
+                    "icon_path": "/static/images/achievements/folder-check.svg",
+                }
+            ],
         )
         cursor.close.assert_called_once()
 
@@ -114,9 +116,12 @@ class AutomaticAchievementTests(unittest.TestCase):
         route_cursor.fetchone.side_effect = [None, (22,)]
         unlocked = [{"achievement_id": 3, "name": "First Project", "points": 10}]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection), patch(
-            "momentum.routes.projects.award_achievements", return_value=unlocked
-        ) as award:
+        with (
+            patch("momentum.routes.projects.get_db", return_value=connection),
+            patch(
+                "momentum.routes.projects.award_achievements", return_value=unlocked
+            ) as award,
+        ):
             response = self.client.post(
                 "/projects/create",
                 data={"name": "Launch", "description": "Ship it"},
@@ -124,9 +129,7 @@ class AutomaticAchievementTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 302)
-        award.assert_called_once_with(
-            connection, 7, "owned_projects", project_id=22
-        )
+        award.assert_called_once_with(connection, 7, "owned_projects", project_id=22)
         connection.commit.assert_called_once()
 
     def test_time_entry_creation_awards_for_the_entry_author(self):
@@ -135,12 +138,16 @@ class AutomaticAchievementTests(unittest.TestCase):
         route_cursor = connection.cursor.return_value.__enter__.return_value
         route_cursor.fetchone.return_value = (22, "Launch", "collaborator")
 
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.has_overlapping_time_entry",
-            return_value=False,
-        ), patch(
-            "momentum.routes.time_entries.award_achievements", return_value=[]
-        ) as award:
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch(
+                "momentum.routes.time_entries.has_overlapping_time_entry",
+                return_value=False,
+            ),
+            patch(
+                "momentum.routes.time_entries.award_achievements", return_value=[]
+            ) as award,
+        ):
             response = self.client.post(
                 "/projects/22/time-entries/new",
                 data={
@@ -169,18 +176,19 @@ class AutomaticAchievementTests(unittest.TestCase):
             (11,),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection), patch(
-            "momentum.routes.projects.award_achievements", return_value=[]
-        ) as award:
+        with (
+            patch("momentum.routes.project_members.get_db", return_value=connection),
+            patch(
+                "momentum.routes.project_members.award_achievements", return_value=[]
+            ) as award,
+        ):
             response = self.client.post(
                 "/projects/22/transfer-ownership",
                 data={"user_id": "11"},
             )
 
         self.assertEqual(response.status_code, 302)
-        award.assert_called_once_with(
-            connection, 11, "owned_projects", project_id=22
-        )
+        award.assert_called_once_with(connection, 11, "owned_projects", project_id=22)
         connection.commit.assert_called_once()
 
 

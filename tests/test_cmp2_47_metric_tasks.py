@@ -3,15 +3,17 @@
 import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
+
 from flask import render_template
+
 from momentum import create_app
 from momentum.metrics import (
-    positive_value,
     calculate_estimates,
     estimate,
-    save_task_target,
-    save_actual,
     own_metric,
+    positive_value,
+    save_actual,
+    save_task_target,
 )
 from tests import test_cmp2_27_task_work_session as task_fixture
 
@@ -142,19 +144,24 @@ class MetricPersistence(unittest.TestCase):
         fixture.setUp()
         project = fixture.log_in()
         connection, cursor = fixture.connection()
-        with patch(
-            "momentum.routes.task_work_sessions.get_db", return_value=connection
-        ), patch(
-            "momentum.routes.task_work_sessions._project_for_task", return_value=project
-        ), patch(
-            "momentum.routes.task_work_sessions._task_for_update",
-            return_value=fixture.task(status="in_progress"),
-        ), patch(
-            "momentum.routes.task_work_sessions._close_current_session",
-            return_value=({"time_entry_id": 901, "ended_at": ENDED_AT}, None),
-        ), patch(
-            "momentum.routes.task_work_sessions.save_actual",
-            side_effect=ValueError("Enter a positive number."),
+        with (
+            patch("momentum.routes.task_work_sessions.get_db", return_value=connection),
+            patch(
+                "momentum.routes.task_work_sessions._project_for_task",
+                return_value=project,
+            ),
+            patch(
+                "momentum.routes.task_work_sessions._task_for_update",
+                return_value=fixture.task(status="in_progress"),
+            ),
+            patch(
+                "momentum.routes.task_work_sessions._close_current_session",
+                return_value=({"time_entry_id": 901, "ended_at": ENDED_AT}, None),
+            ),
+            patch(
+                "momentum.routes.task_work_sessions.save_actual",
+                side_effect=ValueError("Enter a positive number."),
+            ),
         ):
             response = fixture.client.post(
                 f"/projects/{fixture.project_id}/tasks/{fixture.task_id}/complete",
@@ -175,20 +182,24 @@ class MetricPersistence(unittest.TestCase):
         fixture.setUp()
         project = fixture.log_in()
         connection, cursor = fixture.connection()
-        with patch(
-            "momentum.routes.task_work_sessions.get_db", return_value=connection
-        ), patch(
-            "momentum.routes.task_work_sessions._project_for_task", return_value=project
-        ), patch(
-            "momentum.routes.task_work_sessions._task_for_update",
-            return_value=fixture.task(status="in_progress"),
-        ), patch(
-            "momentum.routes.task_work_sessions._close_current_session",
-            return_value=({"time_entry_id": 901, "ended_at": ENDED_AT}, None),
-        ), patch(
-            "momentum.routes.task_work_sessions.save_actual"
-        ) as save_actual, patch(
-            "momentum.routes.task_work_sessions.award_achievements", return_value=[]
+        with (
+            patch("momentum.routes.task_work_sessions.get_db", return_value=connection),
+            patch(
+                "momentum.routes.task_work_sessions._project_for_task",
+                return_value=project,
+            ),
+            patch(
+                "momentum.routes.task_work_sessions._task_for_update",
+                return_value=fixture.task(status="in_progress"),
+            ),
+            patch(
+                "momentum.routes.task_work_sessions._close_current_session",
+                return_value=({"time_entry_id": 901, "ended_at": ENDED_AT}, None),
+            ),
+            patch("momentum.routes.task_work_sessions.save_actual") as save_actual,
+            patch(
+                "momentum.routes.task_work_sessions.award_achievements", return_value=[]
+            ),
         ):
             response = fixture.client.post(
                 f"/projects/{fixture.project_id}/tasks/{fixture.task_id}/complete",
@@ -215,24 +226,28 @@ class MetricPersistence(unittest.TestCase):
         with client.session_transaction() as s:
             s["user_id"] = 4
             s["subscription_status"] = "premium"
-        with patch(
-            "momentum.routes.project_tasks.get_db", return_value=connection
-        ), patch(
-            "momentum.routes.project_tasks._project_for_task",
-            return_value={
-                "project_id": 7,
-                "name": "P",
-                "current_user_role": "owner",
-                "is_archived": False,
-            },
-        ), patch(
-            "momentum.routes.project_tasks.has_active_task_tier", return_value=True
-        ), patch(
-            "momentum.routes.project_tasks.save_task_target",
-            side_effect=ValueError("Invalid target"),
-        ), patch(
-            "momentum.routes.project_tasks.render_template",
-            return_value="Invalid target",
+        with (
+            patch("momentum.routes.project_tasks.get_db", return_value=connection),
+            patch(
+                "momentum.routes.project_tasks._project_for_task",
+                return_value={
+                    "project_id": 7,
+                    "name": "P",
+                    "current_user_role": "owner",
+                    "is_archived": False,
+                },
+            ),
+            patch(
+                "momentum.routes.project_tasks.has_premium_access", return_value=True
+            ),
+            patch(
+                "momentum.routes.project_tasks.save_task_target",
+                side_effect=ValueError("Invalid target"),
+            ),
+            patch(
+                "momentum.routes.project_tasks.render_template",
+                return_value="Invalid target",
+            ),
         ):
             response = client.post(
                 "/projects/7/tasks/new",

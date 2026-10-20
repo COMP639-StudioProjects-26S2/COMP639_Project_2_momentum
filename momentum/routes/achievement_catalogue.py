@@ -8,7 +8,6 @@ from ..achievements import ACHIEVEMENT_METRICS
 from ..db import get_db
 from ..streaks import fetch_streak_summary
 
-
 bp = Blueprint("achievement_catalogue", __name__, url_prefix="/achievements")
 
 
@@ -35,7 +34,9 @@ def catalogue_item(row):
         "description": row[3],
         "icon_path": row[4],
         "trigger_type": row[5],
-        "requirement": ACHIEVEMENT_METRICS.get(row[5], row[5].replace("_", " ").title()),
+        "requirement": ACHIEVEMENT_METRICS.get(
+            row[5], row[5].replace("_", " ").title()
+        ),
         "target_value": _number(target),
         "points": row[7],
         "is_active": row[8],
@@ -43,7 +44,9 @@ def catalogue_item(row):
         "unlocked_at": unlocked_at,
         "is_unlocked": is_unlocked,
         "progress_percentage": percentage,
-        "status": "earned" if is_unlocked else ("in_progress" if progress > 0 else "locked"),
+        "status": "earned"
+        if is_unlocked
+        else ("in_progress" if progress > 0 else "locked"),
     }
 
 
@@ -104,7 +107,9 @@ def catalogue():
     total_points = sum(item["points"] for item in earned)
     active_total = sum(1 for item in achievements if item["is_active"])
     active_earned = sum(1 for item in earned if item["is_active"])
-    completion_percentage = int((active_earned / active_total) * 100) if active_total else 0
+    completion_percentage = (
+        int((active_earned / active_total) * 100) if active_total else 0
+    )
 
     if earned:
         session["recent_achievement"] = {

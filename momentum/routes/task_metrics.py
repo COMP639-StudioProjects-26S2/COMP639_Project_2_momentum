@@ -1,8 +1,10 @@
 """Template integration for CMP2-47 task Metric targets."""
 
 from flask import Blueprint, session
+
 from ..db import get_db
 from ..metrics import active_metrics, estimate, task_target
+from ..subscription_state import has_premium_access
 
 bp = Blueprint("task_metrics", __name__)
 
@@ -14,9 +16,7 @@ def task_metric_context():
 
     def allowed():
         with get_db().cursor() as cursor:
-            cursor.execute("SELECT subscription_tier_at(%s)", (session["user_id"],))
-            row = cursor.fetchone()
-            return bool(row and row[0] in {"trial", "premium"})
+            return has_premium_access(cursor, session["user_id"])
 
     def choices():
         if "choices" not in cache:

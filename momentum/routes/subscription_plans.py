@@ -5,39 +5,10 @@ from urllib.parse import urlencode
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from ..db import get_db
-
+from ..repositories.subscriptions import fetch_plans
+from ..services.checkout import PLAN_CODES
 
 bp = Blueprint("subscription_plans", __name__, url_prefix="/subscription")
-
-PAID_PLAN_CODES = ("monthly", "quarterly", "annual")
-
-
-def plan_from_row(row):
-    """Convert a subscription_plans row into template data."""
-    return {
-        "plan_code": row[0],
-        "period_months": row[1],
-        "discount_percent": row[2],
-        "price_excluding_gst": row[3],
-        "price_including_gst": row[4],
-        "currency": row[5],
-    }
-
-
-def fetch_available_plans(cursor):
-    """Load the available paid plans using database-owned prices."""
-    cursor.execute(
-        """
-        SELECT plan_code, period_months, discount_percent,
-               price_excluding_gst, price_including_gst, currency
-        FROM subscription_plans
-        WHERE is_available
-          AND plan_code = ANY(%s)
-        ORDER BY period_months
-        """,
-        (list(PAID_PLAN_CODES),),
-    )
-    return [plan_from_row(row) for row in cursor.fetchall()]
 
 
 def paid_plan_is_available(cursor, plan_code):
@@ -59,7 +30,7 @@ def plans():
     """Display Free Trial and all available paid plans."""
     connection = get_db()
     with connection.cursor() as cursor:
-        available_plans = fetch_available_plans(cursor)
+        available_plans = fetch_plans(cursor)
 
     return render_template(
         "subscription/plans.html",
@@ -85,7 +56,7 @@ def select_plan():
     if plan_code == "free_trial":
         return redirect("/subscription/trial")
 
-    if plan_code not in PAID_PLAN_CODES:
+    if plan_code not in PLAN_CODES:
         flash("Select an available subscription plan.", "danger")
         return redirect(url_for("subscription_plans.plans"))
 

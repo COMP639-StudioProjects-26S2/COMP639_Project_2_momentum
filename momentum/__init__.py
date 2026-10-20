@@ -3,10 +3,8 @@
 import os
 
 import psycopg2
-from flask import Flask, jsonify, redirect, render_template, session, url_for
 from dotenv import load_dotenv
-from .routes.subscription_plans import bp as subscription_plans_bp
-from .routes.timesheet_export import bp as timesheet_export_bp
+from flask import Flask, jsonify, redirect, render_template, session, url_for
 
 
 def create_app(test_config=None):
@@ -36,61 +34,20 @@ def create_app(test_config=None):
     if test_config is not None:
         app.config.update(test_config)
 
-    from .routes.auth import bp as auth_bp
-    from .routes.profile import bp as profile_bp
-    from .routes.rewards import bp as rewards_bp
-    from .routes.projects import bp as projects_bp
-    from .routes.project_members import bp as project_members_bp
-    from .routes.project_time_entries import bp as project_time_entries_bp
-    from .routes.project_tasks import bp as project_tasks_bp
-    from .routes.task_work_sessions import bp as task_work_sessions_bp
-    from .routes.reports import bp as reports_bp
-    from .routes.subscription_purchase import bp as subscription_purchase_bp
-    from .routes.subscription_payments import bp as subscription_payments_bp
-    from .routes.subscription_trial import bp as subscription_trial_bp
-    from .routes.subscription_management import bp as subscription_management_bp
-    from .routes.achievement_definitions import bp as achievement_definitions_bp
+    from .routes import register_blueprints
 
-    from .routes.task_metrics import bp as task_metrics_bp
-
-    app.register_blueprint(task_metrics_bp)
-    from .routes.tracking_goals import bp as tracking_goals_bp
-    from .routes.achievement_catalogue import bp as achievement_catalogue_bp
-    from .routes.metrics import bp as metrics_bp
-    from .routes.labels import bp as labels_bp
-
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(profile_bp)
-    app.register_blueprint(rewards_bp)
-    app.register_blueprint(projects_bp)
-    app.register_blueprint(project_members_bp)
-    app.register_blueprint(project_time_entries_bp)
-    app.register_blueprint(project_tasks_bp)
-    app.register_blueprint(task_work_sessions_bp)
-    app.register_blueprint(reports_bp)
-    app.register_blueprint(subscription_purchase_bp)
-    app.register_blueprint(subscription_payments_bp)
-    app.register_blueprint(subscription_trial_bp)
-    app.register_blueprint(subscription_management_bp)
-    app.register_blueprint(achievement_definitions_bp)
-    app.register_blueprint(tracking_goals_bp)
-    app.register_blueprint(achievement_catalogue_bp)
-    app.register_blueprint(metrics_bp)
-    app.register_blueprint(labels_bp)
-    app.register_blueprint(timesheet_export_bp)
-    app.register_blueprint(subscription_plans_bp)
-
-    from .routes.time_entries import bp as time_entries_bp
-
-    app.register_blueprint(time_entries_bp)
+    register_blueprints(app)
 
     from .db import close_db
-
-    from .subscription_state import refresh_subscription_session, subscription_expiry_reminder
+    from .subscription_state import (
+        refresh_subscription_session,
+        subscription_expiry_reminder,
+    )
 
     @app.context_processor
     def expiry_reminder_context():
         from secrets import token_urlsafe
+
         reminder = subscription_expiry_reminder()
         if reminder and "subscription_reminder_token" not in session:
             session["subscription_reminder_token"] = token_urlsafe(32)

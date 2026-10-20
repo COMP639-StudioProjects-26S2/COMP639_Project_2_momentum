@@ -6,8 +6,7 @@ from unittest.mock import MagicMock, patch
 import psycopg2
 
 from momentum import create_app
-from momentum.routes.subscription_purchase import price_summary, validate_checkout
-
+from momentum.services.checkout import price_summary, validate_checkout
 
 PLAN = {
     "plan_code": "monthly",
@@ -46,9 +45,7 @@ class SubscriptionPurchaseTests(unittest.TestCase):
             "momentum.routes.subscription_purchase.load_checkout_page",
             return_value=("checkout", 200),
         ) as load_checkout_page:
-            response = self.client.get(
-                "/subscription/purchase?plan_code=quarterly"
-            )
+            response = self.client.get("/subscription/purchase?plan_code=quarterly")
 
         self.assertEqual(response.status_code, 200)
         load_checkout_page.assert_called_once_with(
@@ -70,7 +67,9 @@ class SubscriptionPurchaseTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 400)
         self.assertIn(b"Select a Monthly, Quarterly, or Annual plan", response.data)
-        self.assertIn(b"fictional card number containing 12 to 19 digits", response.data)
+        self.assertIn(
+            b"fictional card number containing 12 to 19 digits", response.data
+        )
         self.assertIn(b"expiry date as MM/YYYY", response.data)
         self.assertIn(b"fictional 3- or 4-digit CVV", response.data)
         self.assertIn(b"Enter a billing address", response.data)
@@ -105,7 +104,9 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchall.return_value = []
-        with patch("momentum.routes.subscription_purchase.get_db", return_value=connection):
+        with patch(
+            "momentum.routes.subscription_purchase.get_db", return_value=connection
+        ):
             response = self.client.post(
                 "/subscription/purchase",
                 data=self.valid_form | {"billing_address": ""},
@@ -125,8 +126,13 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         self.assertEqual(pricing["total"], Decimal("6.96"))
 
     def test_review_shows_server_price_and_not_card_data(self):
-        with patch("momentum.routes.subscription_purchase.fetch_plan", return_value=PLAN), patch(
-            "momentum.routes.subscription_purchase.get_db", return_value=MagicMock()
+        with (
+            patch(
+                "momentum.routes.subscription_purchase.fetch_plan", return_value=PLAN
+            ),
+            patch(
+                "momentum.routes.subscription_purchase.get_db", return_value=MagicMock()
+            ),
         ):
             response = self.client.post(
                 "/subscription/purchase",
@@ -168,14 +174,23 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         cursor.fetchone.side_effect = [
             (42,),
             (
-                42, "MOM-REF", "monthly", 1, Decimal("6.96"),
-                Decimal("1.04"), Decimal("8.00"), "NZD", "NZ",
+                42,
+                "MOM-REF",
+                "monthly",
+                1,
+                Decimal("6.96"),
+                Decimal("1.04"),
+                Decimal("8.00"),
+                "NZD",
+                "NZ",
                 datetime(2026, 9, 23, tzinfo=timezone.utc),
                 datetime(2026, 10, 23, tzinfo=timezone.utc),
             ),
         ]
         token = self.make_confirmation_token()
-        with patch("momentum.routes.subscription_purchase.get_db", return_value=connection):
+        with patch(
+            "momentum.routes.subscription_purchase.get_db", return_value=connection
+        ):
             response = self.client.post(
                 "/subscription/purchase/confirm",
                 data={"confirmation_token": token},
@@ -195,7 +210,9 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.execute.side_effect = psycopg2.DatabaseError("simulated failure")
         token = self.make_confirmation_token()
-        with patch("momentum.routes.subscription_purchase.get_db", return_value=connection):
+        with patch(
+            "momentum.routes.subscription_purchase.get_db", return_value=connection
+        ):
             response = self.client.post(
                 "/subscription/purchase/confirm",
                 data={"confirmation_token": token},
@@ -212,7 +229,9 @@ class SubscriptionPurchaseTests(unittest.TestCase):
             "An active Premium period already exists"
         )
         token = self.make_confirmation_token()
-        with patch("momentum.routes.subscription_purchase.get_db", return_value=connection):
+        with patch(
+            "momentum.routes.subscription_purchase.get_db", return_value=connection
+        ):
             response = self.client.post(
                 "/subscription/purchase/confirm",
                 data={"confirmation_token": token},
@@ -221,7 +240,10 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             messages = [message for _, message in session.get("_flashes", [])]
         self.assertTrue(
-            any("already has an active Premium subscription" in message for message in messages)
+            any(
+                "already has an active Premium subscription" in message
+                for message in messages
+            )
         )
         connection.rollback.assert_called_once()
         connection.commit.assert_not_called()
@@ -231,13 +253,28 @@ class SubscriptionPurchaseTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         receipt = (
-            42, "MOM-ORIGINAL", "monthly", 1, Decimal("6.96"), Decimal("1.04"),
-            Decimal("8.00"), "NZD", "NZ", datetime.now(timezone.utc), datetime.now(timezone.utc),
+            42,
+            "MOM-ORIGINAL",
+            "monthly",
+            1,
+            Decimal("6.96"),
+            Decimal("1.04"),
+            Decimal("8.00"),
+            "NZD",
+            "NZ",
+            datetime.now(timezone.utc),
+            datetime.now(timezone.utc),
         )
         cursor.fetchone.side_effect = [(42,), receipt, (42,), receipt]
-        with patch("momentum.routes.subscription_purchase.get_db", return_value=connection):
-            first = self.client.post("/subscription/purchase/confirm", data={"confirmation_token": token})
-            second = self.client.post("/subscription/purchase/confirm", data={"confirmation_token": token})
+        with patch(
+            "momentum.routes.subscription_purchase.get_db", return_value=connection
+        ):
+            first = self.client.post(
+                "/subscription/purchase/confirm", data={"confirmation_token": token}
+            )
+            second = self.client.post(
+                "/subscription/purchase/confirm", data={"confirmation_token": token}
+            )
         self.assertEqual(first.headers["Location"], second.headers["Location"])
         purchase_calls = [
             call.args[1]

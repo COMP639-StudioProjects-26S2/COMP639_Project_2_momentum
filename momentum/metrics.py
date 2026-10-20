@@ -1,7 +1,11 @@
 """Shared CMP2-46/47 calculations and user-owned metric persistence."""
 
 from decimal import Decimal, InvalidOperation
-from flask import abort, session
+
+from flask import session
+
+from .services.metric_analysis import estimate_hours_by_rate
+from .subscription_state import require_premium_access
 
 
 def positive_value(raw):
@@ -17,13 +21,6 @@ def positive_value(raw):
     ):
         raise ValueError("Enter a positive number with at most four decimal places.")
     return value
-
-
-def require_metric_access(cursor, user_id):
-    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
-    row = cursor.fetchone()
-    if not row or row[0] not in {"trial", "premium"}:
-        abort(403)
 
 
 def active_metrics(cursor, user_id):
@@ -57,12 +54,9 @@ def calculate_estimates(rates, target):
             count=0,
             message="Insufficient history: record a valid actual Metric value first.",
         )
-    mean = sum(rates) / len(rates)
     return dict(
         count=len(rates),
-        best=target / max(rates),
-        average=target / mean,
-        worst=target / min(rates),
+        **estimate_hours_by_rate(rates, target),
         message=(
             "Single-sample estimate"
             if len(rates) == 1
@@ -87,7 +81,8 @@ def estimate(cursor, user_id, metric_id, target, history_mode="latest_10"):
               AND other.time_entry_id<>te.time_entry_id
               AND other.start_timestamp<te.end_timestamp AND other.end_timestamp>te.start_timestamp)
         ORDER BY te.end_timestamp DESC, te.time_entry_id DESC
-    """ + (" LIMIT 10" if history_mode == "latest_10" else ""),
+    """
+        + (" LIMIT 10" if history_mode == "latest_10" else ""),
         (metric_id, user_id, user_id),
     )
     result = calculate_estimates([x[0] for x in cursor.fetchall()], target)
@@ -130,7 +125,7 @@ def save_task_target(cursor, task_id, source):
     if action not in {"set", "clear"}:
         raise ValueError("Select a valid Metric action.")
     actor = session["user_id"]
-    require_metric_access(cursor, actor)
+    require_premium_access(cursor, actor)
     if action == "clear":
         cursor.execute(
             "DELETE FROM todo_task_metric_targets WHERE task_id=%s", (task_id,)
@@ -154,7 +149,7 @@ def save_actual(cursor, entry_id, source):
     if not raw:
         return
     actor = session["user_id"]
-    require_metric_access(cursor, actor)
+    require_premium_access(cursor, actor)
     metric_id = own_metric(cursor, actor, source.get("actual_metric_id"))
     value = positive_value(raw)
     cursor.execute(

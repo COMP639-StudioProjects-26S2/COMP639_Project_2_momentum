@@ -3,8 +3,7 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
-from momentum.routes.subscription_plans import fetch_available_plans
-
+from momentum.repositories.subscriptions import fetch_plans as fetch_available_plans
 
 PLAN_ROWS = [
     ("monthly", 1, Decimal("0.00"), Decimal("6.96"), Decimal("8.00"), "NZD"),
@@ -189,12 +188,15 @@ class SubscriptionPlansTests(unittest.TestCase):
         purchase_cursor = purchase_connection.cursor.return_value.__enter__.return_value
         purchase_cursor.fetchall.return_value = PLAN_ROWS
 
-        with patch(
-            "momentum.routes.subscription_plans.get_db",
-            return_value=plans_connection,
-        ), patch(
-            "momentum.routes.subscription_purchase.get_db",
-            return_value=purchase_connection,
+        with (
+            patch(
+                "momentum.routes.subscription_plans.get_db",
+                return_value=plans_connection,
+            ),
+            patch(
+                "momentum.routes.subscription_purchase.get_db",
+                return_value=purchase_connection,
+            ),
         ):
             response = self.client.post(
                 "/subscription/plans/select",

@@ -1,25 +1,22 @@
 """Personal label management for classifying Time Entries."""
 
 import psycopg2
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+from ..auth import login_required
 from ..db import get_db
-from ..label_values import ACTIVE_LABEL_TIERS
-from .projects import login_required
-
+from ..subscription_state import has_premium_access, require_premium_access
 
 bp = Blueprint("labels", __name__, url_prefix="/labels")
-
-
-def _has_label_access(cursor, user_id):
-    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
-    row = cursor.fetchone()
-    return bool(row) and str(row[0]).lower() in ACTIVE_LABEL_TIERS
-
-
-def _require_label_access(cursor, user_id):
-    if not _has_label_access(cursor, user_id):
-        abort(403)
 
 
 def _label_for_user(cursor, label_id, user_id):
@@ -52,7 +49,7 @@ def index():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        has_access = _has_label_access(cursor, user_id)
+        has_access = has_premium_access(cursor, user_id)
         cursor.execute(
             """
             SELECT l.label_id, l.name, COUNT(tel.time_entry_id) AS entry_count
@@ -68,7 +65,9 @@ def index():
             {"label_id": row[0], "name": row[1], "entry_count": row[2]}
             for row in cursor.fetchall()
         ]
-    return render_template("labels/index.html", labels=labels, feature_locked=not has_access)
+    return render_template(
+        "labels/index.html", labels=labels, feature_locked=not has_access
+    )
 
 
 def _render_form(*, label, form, errors):
@@ -81,7 +80,7 @@ def create():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_label_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
     form = {"name": ""}
     errors = []
     if request.method == "POST":
@@ -90,7 +89,7 @@ def create():
         if not errors:
             try:
                 with connection.cursor() as cursor:
-                    _require_label_access(cursor, user_id)
+                    require_premium_access(cursor, user_id)
                     cursor.execute(
                         "INSERT INTO labels (user_id, name) VALUES (%s, %s)",
                         (user_id, name),
@@ -111,7 +110,7 @@ def edit(label_id):
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_label_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         label = _label_for_user(cursor, label_id, user_id)
     if label is None:
         abort(404)
@@ -123,7 +122,7 @@ def edit(label_id):
         if not errors:
             try:
                 with connection.cursor() as cursor:
-                    _require_label_access(cursor, user_id)
+                    require_premium_access(cursor, user_id)
                     cursor.execute(
                         "UPDATE labels SET name = %s WHERE label_id = %s AND user_id = %s",
                         (name, label_id, user_id),
@@ -144,7 +143,7 @@ def delete(label_id):
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_label_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         cursor.execute(
             "DELETE FROM labels WHERE label_id = %s AND user_id = %s RETURNING label_id",
             (label_id, user_id),

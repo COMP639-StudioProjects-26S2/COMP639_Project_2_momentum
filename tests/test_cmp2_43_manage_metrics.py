@@ -6,8 +6,7 @@ from unittest.mock import MagicMock, patch
 import psycopg2
 
 from momentum import create_app
-from momentum.routes.metrics import validate_metric_form
-
+from momentum.services.metric_analysis import validate_metric_form
 
 ACTIVE_METRIC = (11, "Pages written", "pages", "Report output", None, False)
 USED_METRIC = (12, "Bugs fixed", "bugs", None, None, True)
@@ -80,7 +79,8 @@ class ManageMetricsTests(unittest.TestCase):
 
                 self.assertEqual(response.status_code, 302)
                 insert_call = next(
-                    call for call in cursor.execute.call_args_list
+                    call
+                    for call in cursor.execute.call_args_list
                     if "INSERT INTO metric_definitions" in call.args[0]
                 )
                 self.assertEqual(
@@ -130,7 +130,8 @@ class ManageMetricsTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         update_call = next(
-            call for call in cursor.execute.call_args_list
+            call
+            for call in cursor.execute.call_args_list
             if "UPDATE metric_definitions" in call.args[0]
         )
         self.assertIn("user_id = %s", update_call.args[0])

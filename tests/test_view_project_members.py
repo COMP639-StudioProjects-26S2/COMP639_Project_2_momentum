@@ -33,7 +33,7 @@ class ViewProjectMembersTests(unittest.TestCase):
                 ]
 
                 with patch(
-                    "momentum.routes.projects.get_db", return_value=connection
+                    "momentum.routes.project_members.get_db", return_value=connection
                 ):
                     response = self.client.get("/projects/8/members")
 
@@ -79,7 +79,7 @@ class ViewProjectMembersTests(unittest.TestCase):
             [(1, "owner", "Owner"), (3, "new-access-user", "Collaborator")],
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             first_response = self.client.get("/projects/8/members")
             second_response = self.client.get("/projects/8/members")
 
@@ -98,7 +98,7 @@ class ViewProjectMembersTests(unittest.TestCase):
         connection, cursor = self.connection()
         cursor.fetchone.return_value = None
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members")
 
         self.assertEqual(response.status_code, 403)

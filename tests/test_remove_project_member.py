@@ -33,13 +33,13 @@ class RemoveProjectMemberTests(unittest.TestCase):
             (3, "riley", "riley@example.com", "viewer", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get(f"/projects/{self.project_id}/members")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.count(b"Remove member"), 2)
         self.assertNotIn(
-            f'/projects/{self.project_id}/members/1/remove'.encode(),
+            f"/projects/{self.project_id}/members/1/remove".encode(),
             response.data,
         )
 
@@ -52,7 +52,7 @@ class RemoveProjectMemberTests(unittest.TestCase):
             (2, "casey", "casey@example.com", "collaborator", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get(f"/projects/{self.project_id}/members")
 
         self.assertIn(b'class="confirm-action d-inline"', response.data)
@@ -68,28 +68,16 @@ class RemoveProjectMemberTests(unittest.TestCase):
         ]
 
         with patch("momentum.routes.project_members.get_db", return_value=connection):
-            response = self.client.post(
-                f"/projects/{self.project_id}/members/2/remove"
-            )
+            response = self.client.post(f"/projects/{self.project_id}/members/2/remove")
 
         self.assertEqual(response.status_code, 302)
         delete_calls = [
-            call for call in cursor.execute.call_args_list
+            call
+            for call in cursor.execute.call_args_list
             if "DELETE FROM project_members" in call.args[0]
         ]
         self.assertEqual(len(delete_calls), 1)
-        self.assertEqual(
-            delete_calls[0].args[1],
-            (
-                self.project_id,
-                self.project_id,
-                2,
-                self.project_id,
-                2,
-                self.project_id,
-                2,
-            ),
-        )
+        self.assertEqual(delete_calls[0].args[1], (self.project_id, 2))
         connection.commit.assert_called_once()
 
     def test_ac3_removed_user_cannot_access_project_directly(self):
@@ -111,9 +99,7 @@ class RemoveProjectMemberTests(unittest.TestCase):
         ]
 
         with patch("momentum.routes.project_members.get_db", return_value=connection):
-            response = self.client.post(
-                f"/projects/{self.project_id}/members/2/remove"
-            )
+            response = self.client.post(f"/projects/{self.project_id}/members/2/remove")
 
         self.assertEqual(response.status_code, 302)
         sql = " ".join(call.args[0] for call in cursor.execute.call_args_list)
@@ -127,25 +113,27 @@ class RemoveProjectMemberTests(unittest.TestCase):
         cursor.fetchone.side_effect = [("viewer",), ("riley", "viewer")]
 
         with patch("momentum.routes.project_members.get_db", return_value=connection):
-            response = self.client.post(
-                f"/projects/{self.project_id}/members/3/remove"
-            )
+            response = self.client.post(f"/projects/{self.project_id}/members/3/remove")
 
         self.assertEqual(response.status_code, 302)
         calls = cursor.execute.call_args_list
-        opt_out = next(call for call in calls if "project_member_opt_outs" in call.args[0])
+        opt_out = next(
+            call for call in calls if "project_member_opt_outs" in call.args[0]
+        )
         grant_delete = next(
-            call for call in calls
+            call
+            for call in calls
             if "DELETE FROM project_member_grants" in call.args[0]
         )
         membership_delete = next(
-            call for call in calls
-            if "DELETE FROM project_members" in call.args[0]
+            call for call in calls if "DELETE FROM project_members" in call.args[0]
         )
         self.assertEqual(opt_out.args[1], (self.project_id, 3))
         self.assertEqual(grant_delete.args[1], (self.project_id, 3))
         self.assertEqual(membership_delete.args[1], (self.project_id, 3))
         self.assertNotIn("source_project_id", grant_delete.args[0])
+        self.assertLess(calls.index(opt_out), calls.index(grant_delete))
+        self.assertLess(calls.index(grant_delete), calls.index(membership_delete))
         connection.commit.assert_called_once()
 
     def test_ac5_cancel_is_client_side_and_sends_no_removal_request(self):
@@ -159,7 +147,7 @@ class RemoveProjectMemberTests(unittest.TestCase):
             (2, "casey", "casey@example.com", "collaborator", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get(f"/projects/{self.project_id}/members")
 
         self.assertEqual(response.status_code, 200)
@@ -173,9 +161,7 @@ class RemoveProjectMemberTests(unittest.TestCase):
         cursor.fetchone.return_value = ("owner",)
 
         with patch("momentum.routes.project_members.get_db", return_value=connection):
-            response = self.client.post(
-                f"/projects/{self.project_id}/members/1/remove"
-            )
+            response = self.client.post(f"/projects/{self.project_id}/members/1/remove")
 
         self.assertEqual(response.status_code, 302)
         sql = " ".join(call.args[0] for call in cursor.execute.call_args_list)

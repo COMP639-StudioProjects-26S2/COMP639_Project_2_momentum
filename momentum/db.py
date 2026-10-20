@@ -32,7 +32,11 @@ def close_db(_error=None):
 def validate_export_request(start_date, end_date):
     """Validate dates before sending an export request to PostgreSQL."""
     try:
-        start = start_date if isinstance(start_date, date) else date.fromisoformat(start_date)
+        start = (
+            start_date
+            if isinstance(start_date, date)
+            else date.fromisoformat(start_date)
+        )
         end = end_date if isinstance(end_date, date) else date.fromisoformat(end_date)
     except (TypeError, ValueError):
         return "Select a valid start and end date."
@@ -76,19 +80,23 @@ def get_exportable_projects(user_id):
     """
     connection = get_db()
     with connection.cursor() as cursor:
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT p.project_id,
                    COALESCE(accessible_project_path(p.project_id, pm.user_id), p.name)
             FROM projects p
             JOIN project_members pm ON p.project_id = pm.project_id
             WHERE pm.user_id = %s AND pm.role IN ('owner', 'collaborator')
             ORDER BY p.name ASC
-        """, (user_id,))
+        """,
+            (user_id,),
+        )
         return cursor.fetchall()
+
 
 def verify_user_projects(user_id, project_ids):
     """
-    AC 7 (Security): Checks the database to ensure the user is an owner/collaborator 
+    AC 7 (Security): Checks the database to ensure the user is an owner/collaborator
     for ALL the project IDs submitted in the form.
     """
     if not project_ids:
@@ -96,16 +104,20 @@ def verify_user_projects(user_id, project_ids):
     connection = get_db()
     with connection.cursor() as cursor:
         # We count how many of the submitted project_ids the user actually has access to
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT COUNT(project_id) FROM project_members
             WHERE user_id = %s 
               AND role IN ('owner', 'collaborator')
               AND project_id = ANY(%s)
-        """, (user_id, project_ids))
-        
+        """,
+            (user_id, project_ids),
+        )
+
         # If the count matches the length of the submitted list, it's safe!
         valid_count = cursor.fetchone()[0]
         return valid_count == len(set(project_ids))
+
 
 def get_csv_export_data(user_id, start_date, end_date, project_ids):
     """
@@ -115,7 +127,8 @@ def get_csv_export_data(user_id, start_date, end_date, project_ids):
     connection = get_db()
     assert_export_allowed(connection, user_id, project_ids, start_date, end_date)
     with connection.cursor() as cursor:
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT 
                 to_char(te.start_timestamp, 'YYYY-MM-DD HH24:MI:SS') as start_time,
                 to_char(te.end_timestamp, 'YYYY-MM-DD HH24:MI:SS') as end_time,
@@ -132,5 +145,7 @@ def get_csv_export_data(user_id, start_date, end_date, project_ids):
               AND te.start_timestamp < (%s::date + interval '1 day')
               AND te.project_id = ANY(%s)
             ORDER BY te.start_timestamp ASC
-        """, (user_id, start_date, end_date, project_ids))
+        """,
+            (user_id, start_date, end_date, project_ids),
+        )
         return cursor.fetchall()

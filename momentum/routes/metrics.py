@@ -1,13 +1,12 @@
 """Personal Metric management, history, and duration estimation."""
 
+from decimal import Decimal
+
 import psycopg2
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from zoneinfo import ZoneInfo
 from flask import (
-    abort,
     Blueprint,
+    abort,
     flash,
-    has_request_context,
     redirect,
     render_template,
     request,
@@ -16,367 +15,23 @@ from flask import (
 )
 
 from ..ai_insights import AIInsightUnavailable, generate_metric_insight
+from ..auth import login_required
 from ..db import get_db
-from .projects import accessible_project, login_required
-
+from ..project_access import accessible_project
+from ..repositories.metrics import _metric_for_user, _metric_history_rows
+from ..services.metric_analysis import (
+    _decimal_text,
+    build_anonymised_insight_summary,
+    build_estimate_result,
+    history_entry_from_row,
+    metric_from_row,
+    validate_estimator_form,
+    validate_metric_form,
+)
+from ..subscription_state import has_premium_access, require_premium_access
 
 bp = Blueprint("metrics", __name__, url_prefix="/metrics")
-ACTIVE_METRIC_TIERS = {"trial", "premium"}
 AI_MIN_HISTORY = 2
-
-
-def _decimal_text(value, decimal_places=None):
-    """Format database NUMERIC values consistently for Metric pages."""
-    try:
-        number = Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
-        return str(value)
-    if decimal_places is not None:
-        quantum = Decimal("1").scaleb(-decimal_places)
-        return format(number.quantize(quantum, rounding=ROUND_HALF_UP), "f")
-    rendered = format(number, "f")
-    return rendered.rstrip("0").rstrip(".") if "." in rendered else rendered
-
-
-def _history_date(value):
-    """Display a Time Entry date in the signed-in user's timezone."""
-    try:
-        timezone_name = (
-            session.get("timezone", "Pacific/Auckland")
-            if has_request_context()
-            else "Pacific/Auckland"
-        )
-        timezone = ZoneInfo(timezone_name)
-    except (KeyError, TypeError, ValueError):
-        timezone = ZoneInfo("Pacific/Auckland")
-    if getattr(value, "tzinfo", None) is not None:
-        value = value.astimezone(timezone)
-    return value.strftime("%d %b %Y")
-
-
-def history_entry_from_row(row, unit):
-    """Calculate one live productivity result from a Time Entry row."""
-    duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
-    quantity = Decimal(str(row[6]))
-    rate = quantity / duration_hours
-    return {
-        "time_entry_id": row[0],
-        "date": _history_date(row[1]),
-        "project_id": row[3],
-        "project_name": row[4],
-        "activity": row[5],
-        "quantity": _decimal_text(quantity),
-        "duration_hours": _decimal_text(duration_hours, 2),
-        "rate": _decimal_text(rate, 2),
-        "unit": unit,
-        "quantity_decimal": quantity,
-        "duration_decimal": duration_hours,
-    }
-
-
-def validate_estimator_form(source):
-    """Validate a Metric target and supported history range."""
-    values = {
-        "metric_id": source.get("metric_id", "").strip(),
-        "target_quantity": source.get("target_quantity", "").strip(),
-        "history_range": source.get("history_range", "latest10").strip(),
-    }
-    errors = []
-    target_quantity = None
-
-    if not values["metric_id"]:
-        errors.append("Select a Metric.")
-    else:
-        try:
-            int(values["metric_id"])
-        except ValueError:
-            errors.append("Select a valid Metric.")
-
-    if not values["target_quantity"]:
-        errors.append("Enter a target quantity.")
-    else:
-        try:
-            target_quantity = Decimal(values["target_quantity"])
-        except InvalidOperation:
-            errors.append("Enter a valid positive target quantity.")
-        else:
-            if not target_quantity.is_finite() or target_quantity <= 0:
-                errors.append("Target quantity must be greater than zero.")
-
-    if values["history_range"] not in {"latest10", "all"}:
-        errors.append("Select a valid history range.")
-
-    return values, target_quantity, errors
-
-
-def _duration_display(hours):
-    """Render an estimated decimal-hour duration in useful clock units."""
-    minutes = max(
-        1,
-        int((hours * Decimal("60")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
-    )
-    whole_hours, remaining_minutes = divmod(minutes, 60)
-    if whole_hours and remaining_minutes:
-        return f"{whole_hours} hr {remaining_minutes} min"
-    if whole_hours:
-        return f"{whole_hours} hr"
-    return f"{remaining_minutes} min"
-
-
-def calculate_duration_estimates(rows, target_quantity):
-    """Use simple rate statistics to estimate a target's duration."""
-    rates = []
-    for row in rows:
-        duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
-        quantity = Decimal(str(row[0]))
-        if duration_hours > 0 and quantity > 0:
-            rates.append(quantity / duration_hours)
-
-    if not rates:
-        return []
-
-    if len(rates) == 1:
-        estimate_hours = target_quantity / rates[0]
-        return [
-            {
-                "label": "Estimate",
-                "tone": "single",
-                "hours": estimate_hours,
-                "hours_text": _decimal_text(estimate_hours, 2),
-                "duration_text": _duration_display(estimate_hours),
-            }
-        ]
-
-    # Duration is target divided by rate: the fastest historical rate produces
-    # the shortest (Best) estimate and the slowest produces the Worst estimate.
-    rate_statistics = (
-        ("Best", "best", max(rates)),
-        ("Average", "average", sum(rates, Decimal("0")) / len(rates)),
-        ("Worst", "worst", min(rates)),
-    )
-    estimates = []
-    for label, tone, rate in rate_statistics:
-        estimate_hours = target_quantity / rate
-        estimates.append(
-            {
-                "label": label,
-                "tone": tone,
-                "hours": estimate_hours,
-                "hours_text": _decimal_text(estimate_hours, 2),
-                "duration_text": _duration_display(estimate_hours),
-            }
-        )
-    return estimates
-
-
-def _metric_history_rows(cursor, metric_id, user_id, history_range):
-    """Load only the signed-in user's valid records for an estimate."""
-    query = """
-        SELECT value.value, te.start_timestamp, te.end_timestamp
-        FROM time_entry_metric_values AS value
-        INNER JOIN metric_definitions AS md
-            ON md.metric_id = value.metric_id
-        INNER JOIN time_entries AS te
-            ON te.time_entry_id = value.time_entry_id
-        WHERE value.metric_id = %s
-          AND md.user_id = %s
-          AND te.user_id = %s
-          AND value.value > 0
-          AND te.end_timestamp > te.start_timestamp
-        ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
-    """
-    if history_range == "latest10":
-        query += " LIMIT 10"
-    cursor.execute(query, (metric_id, user_id, user_id))
-    return cursor.fetchall()
-
-
-def build_estimate_result(history_rows, target_quantity, history_range):
-    """Create one shared result used by the estimator and task insight."""
-    estimates = calculate_duration_estimates(history_rows, target_quantity)
-    return {
-        "estimates": estimates,
-        "chart": build_productivity_chart(history_rows),
-        "sample_count": len(history_rows),
-        "range_label": (
-            "Latest 10 records" if history_range == "latest10" else "All available history"
-        ),
-        "target_quantity": _decimal_text(target_quantity),
-        "insufficient": not estimates,
-        "single_sample": len(estimates) == 1,
-    }
-
-
-def build_anonymised_insight_summary(result, history_rows, *, due_date=None):
-    """Return only the statistics that the external AI service may receive."""
-    rates = []
-    for quantity, started_at, ended_at in reversed(history_rows):
-        duration_hours = Decimal(str((ended_at - started_at).total_seconds())) / Decimal("3600")
-        if duration_hours > 0 and Decimal(str(quantity)) > 0:
-            rates.append(_decimal_text(Decimal(str(quantity)) / duration_hours, 2))
-
-    # Construct a statistics-only object instead of passing database rows or
-    # Metric metadata to the external AI provider.
-    summary = {
-        "target_quantity": result["target_quantity"],
-        "history_scope": result["range_label"],
-        "sample_count": result["sample_count"],
-        "historical_rates_per_hour_oldest_to_newest": rates,
-        "official_estimates": [
-            {
-                "case": estimate["label"],
-                "hours": estimate["hours_text"],
-                "display": estimate["duration_text"],
-            }
-            for estimate in result["estimates"]
-        ],
-    }
-    if due_date is not None:
-        summary["task_due_date"] = due_date.isoformat()
-    return summary
-
-
-def build_productivity_chart(rows):
-    """Build restrained SVG chart coordinates from valid historical rates."""
-    history = []
-    for row in reversed(rows):
-        duration_hours = Decimal(str((row[2] - row[1]).total_seconds())) / Decimal("3600")
-        quantity = Decimal(str(row[0]))
-        if duration_hours <= 0 or quantity <= 0:
-            continue
-        rate = quantity / duration_hours
-        history.append(
-            {
-                "date": _history_date(row[1]),
-                "rate": rate,
-                "rate_text": _decimal_text(rate, 2),
-            }
-        )
-
-    if not history:
-        return None
-
-    rates = [item["rate"] for item in history]
-    minimum = min(rates)
-    maximum = max(rates)
-    span = maximum - minimum
-    left, right, top, bottom = Decimal("90"), Decimal("860"), Decimal("34"), Decimal("235")
-
-    for index, item in enumerate(history):
-        if len(history) == 1:
-            x_value = (left + right) / 2
-        else:
-            x_value = left + (right - left) * Decimal(index) / Decimal(len(history) - 1)
-        # Equal rates have no vertical range; centre the line rather than divide
-        # by zero while scaling chart coordinates.
-        if span == 0:
-            y_value = (top + bottom) / 2
-        else:
-            y_value = bottom - (item["rate"] - minimum) / span * (bottom - top)
-        item["x"] = _decimal_text(x_value, 2)
-        item["y"] = _decimal_text(y_value, 2)
-
-    if span == 0:
-        guides = [
-            {
-                "y": _decimal_text((top + bottom) / 2, 2),
-                "rate": _decimal_text(maximum, 2),
-            }
-        ]
-    else:
-        middle = (minimum + maximum) / 2
-        guides = [
-            {"y": _decimal_text(top, 2), "rate": _decimal_text(maximum, 2)},
-            {"y": _decimal_text((top + bottom) / 2, 2), "rate": _decimal_text(middle, 2)},
-            {"y": _decimal_text(bottom, 2), "rate": _decimal_text(minimum, 2)},
-        ]
-
-    polyline = " ".join(f"{item['x']},{item['y']}" for item in history)
-    area = (
-        f"{history[0]['x']},{_decimal_text(bottom, 2)} "
-        f"{polyline} "
-        f"{history[-1]['x']},{_decimal_text(bottom, 2)}"
-    )
-    return {
-        "points": history,
-        "polyline": polyline,
-        "area": area,
-        "guides": guides,
-        "first_date": history[0]["date"],
-        "last_date": history[-1]["date"],
-    }
-
-
-def validate_metric_form(source):
-    """Return normalized Metric fields and clear validation errors."""
-    values = {
-        "name": source.get("name", "").strip(),
-        "unit": source.get("unit", "").strip(),
-        "description": source.get("description", "").strip(),
-    }
-    errors = []
-
-    if not values["name"]:
-        errors.append("Metric name is required.")
-    elif len(values["name"]) > 100:
-        errors.append("Metric name must be 100 characters or fewer.")
-
-    if not values["unit"]:
-        errors.append("Unit is required.")
-    elif len(values["unit"]) > 40:
-        errors.append("Unit must be 40 characters or fewer.")
-
-    if len(values["description"]) > 1000:
-        errors.append("Description must be 1,000 characters or fewer.")
-
-    return values, errors
-
-
-def metric_from_row(row):
-    """Convert the shared Metric query row into presentation fields."""
-    return {
-        "metric_id": row[0],
-        "name": row[1],
-        "unit": row[2],
-        "description": row[3],
-        "archived_at": row[4],
-        "is_used": row[5],
-    }
-
-
-def _has_metric_access(cursor, user_id):
-    cursor.execute("SELECT subscription_tier_at(%s)", (user_id,))
-    row = cursor.fetchone()
-    return bool(row and row[0] in ACTIVE_METRIC_TIERS)
-
-
-def _metric_for_user(cursor, metric_id, user_id):
-    """Fetch one Metric without revealing whether another user owns its id."""
-    cursor.execute(
-        """
-        SELECT md.metric_id, md.name, md.unit, md.description, md.archived_at,
-               EXISTS (
-                   SELECT 1
-                   FROM time_entry_metric_values AS value
-                   WHERE value.metric_id = md.metric_id
-               ) OR EXISTS (
-                   SELECT 1
-                   FROM todo_task_metric_targets AS target
-                   WHERE target.metric_id = md.metric_id
-               ) AS is_used
-        FROM metric_definitions AS md
-        WHERE md.metric_id = %s AND md.user_id = %s
-        """,
-        (metric_id, user_id),
-    )
-    row = cursor.fetchone()
-    return metric_from_row(row) if row is not None else None
-
-
-def _require_metric_access(cursor, user_id):
-    """Recheck the current database tier at every management boundary."""
-    if not _has_metric_access(cursor, user_id):
-        abort(403)
 
 
 @bp.get("")
@@ -387,7 +42,7 @@ def index():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        has_access = _has_metric_access(cursor, user_id)
+        has_access = has_premium_access(cursor, user_id)
         cursor.execute(
             """
             SELECT md.metric_id, md.name, md.unit, md.description,
@@ -412,7 +67,9 @@ def index():
     return render_template(
         "metrics/index.html",
         active_metrics=[metric for metric in metrics if metric["archived_at"] is None],
-        archived_metrics=[metric for metric in metrics if metric["archived_at"] is not None],
+        archived_metrics=[
+            metric for metric in metrics if metric["archived_at"] is not None
+        ],
         feature_locked=not has_access,
     )
 
@@ -424,7 +81,7 @@ def history():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         cursor.execute(
             """
             SELECT md.metric_id, md.name, md.unit, md.description,
@@ -486,16 +143,9 @@ def history():
             )
             rows = cursor.fetchall()
 
-    entries = [
-        history_entry_from_row(row, selected_metric["unit"])
-        for row in rows
-    ]
-    total_quantity = sum(
-        (entry["quantity_decimal"] for entry in entries), Decimal("0")
-    )
-    total_hours = sum(
-        (entry["duration_decimal"] for entry in entries), Decimal("0")
-    )
+    entries = [history_entry_from_row(row, selected_metric["unit"]) for row in rows]
+    total_quantity = sum((entry["quantity_decimal"] for entry in entries), Decimal("0"))
+    total_hours = sum((entry["duration_decimal"] for entry in entries), Decimal("0"))
     overall_rate = total_quantity / total_hours if total_hours > 0 else None
 
     return render_template(
@@ -508,9 +158,7 @@ def history():
             "total_quantity": _decimal_text(total_quantity),
             "total_hours": _decimal_text(total_hours, 2),
             "overall_rate": (
-                _decimal_text(overall_rate, 2)
-                if overall_rate is not None
-                else None
+                _decimal_text(overall_rate, 2) if overall_rate is not None else None
             ),
         },
     )
@@ -523,7 +171,7 @@ def estimate():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         cursor.execute(
             """
             SELECT md.metric_id, md.name, md.unit, md.description,
@@ -623,7 +271,7 @@ def task_insight(project_id, task_id):
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         project = accessible_project(cursor, project_id)
         if project is None:
             abort(403)
@@ -691,7 +339,7 @@ def create():
     user_id = session["user_id"]
     connection = get_db()
     with connection.cursor() as cursor:
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
 
     form = {"name": "", "unit": "", "description": ""}
     errors = []
@@ -700,7 +348,7 @@ def create():
         if not errors:
             try:
                 with connection.cursor() as cursor:
-                    _require_metric_access(cursor, user_id)
+                    require_premium_access(cursor, user_id)
                     cursor.execute(
                         """
                         INSERT INTO metric_definitions
@@ -735,7 +383,7 @@ def edit(metric_id):
         metric = _metric_for_user(cursor, metric_id, user_id)
         if metric is None:
             abort(404)
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
 
     if metric["archived_at"] is not None:
         abort(404)
@@ -751,7 +399,7 @@ def edit(metric_id):
         if not errors:
             try:
                 with connection.cursor() as cursor:
-                    _require_metric_access(cursor, user_id)
+                    require_premium_access(cursor, user_id)
                     cursor.execute(
                         """
                         UPDATE metric_definitions
@@ -795,7 +443,7 @@ def archive(metric_id):
         metric = _metric_for_user(cursor, metric_id, user_id)
         if metric is None:
             abort(404)
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         cursor.execute(
             """
             UPDATE metric_definitions
@@ -819,7 +467,7 @@ def remove(metric_id):
         metric = _metric_for_user(cursor, metric_id, user_id)
         if metric is None:
             abort(404)
-        _require_metric_access(cursor, user_id)
+        require_premium_access(cursor, user_id)
         if metric["is_used"]:
             cursor.execute(
                 """

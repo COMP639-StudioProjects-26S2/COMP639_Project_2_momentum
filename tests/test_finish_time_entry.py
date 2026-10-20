@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from momentum import create_app
-from momentum.routes.time_entries import entry_is_active, most_recent_eligible_entry
-
+from momentum.repositories.time_entries import most_recent_eligible_entry
+from momentum.routes.time_entries import entry_is_active
 
 NZ_TIME_ZONE = ZoneInfo("Pacific/Auckland")
 
@@ -92,21 +92,27 @@ class FinishTimeEntryTests(unittest.TestCase):
         connection = MagicMock()
         finished_at = datetime(2026, 8, 25, 10, 0, tzinfo=NZ_TIME_ZONE)
         selected_entry = (
-            12, 22, "Course planning",
+            12,
+            22,
+            "Course planning",
             finished_at - timedelta(hours=1),
             finished_at - timedelta(minutes=30),
-            "Planning", "Initial notes",
+            "Planning",
+            "Initial notes",
         )
 
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.datetime"
-        ) as mocked_datetime, patch(
-            "momentum.routes.time_entries.most_recent_eligible_entry",
-            return_value=selected_entry,
-        ), patch(
-            "momentum.routes.time_entries.has_overlapping_time_entry",
-            return_value=False,
-        ) as overlap_check:
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch("momentum.routes.time_entries.datetime") as mocked_datetime,
+            patch(
+                "momentum.routes.time_entries.most_recent_eligible_entry",
+                return_value=selected_entry,
+            ),
+            patch(
+                "momentum.routes.time_entries.has_overlapping_time_entry",
+                return_value=False,
+            ) as overlap_check,
+        ):
             mocked_datetime.now.return_value = finished_at
             response = self.client.post(
                 "/time-entries/12/finish",
@@ -147,33 +153,78 @@ class FinishTimeEntryTests(unittest.TestCase):
         self.sign_in()
         connection = MagicMock()
         start = datetime(2026, 8, 25, 9, 0, tzinfo=NZ_TIME_ZONE)
-        selected = (12, 22, "Course planning", start, start + timedelta(hours=1), "Planning", None)
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.most_recent_eligible_entry", return_value=selected
-        ), patch("momentum.routes.time_entries.has_overlapping_time_entry", return_value=False) as overlap:
-            response = self.client.post("/time-entries/12/finish", data={
-                "activity": "Updated", "end_timestamp": "2026-08-25T11:15:00", "next": "/projects/22"
-            })
+        selected = (
+            12,
+            22,
+            "Course planning",
+            start,
+            start + timedelta(hours=1),
+            "Planning",
+            None,
+        )
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch(
+                "momentum.routes.time_entries.most_recent_eligible_entry",
+                return_value=selected,
+            ),
+            patch(
+                "momentum.routes.time_entries.has_overlapping_time_entry",
+                return_value=False,
+            ) as overlap,
+        ):
+            response = self.client.post(
+                "/time-entries/12/finish",
+                data={
+                    "activity": "Updated",
+                    "end_timestamp": "2026-08-25T11:15:00",
+                    "next": "/projects/22",
+                },
+            )
         end = start.replace(hour=11, minute=15)
         self.assertEqual(response.headers["Location"], "/projects/22")
         cursor = connection.cursor.return_value.__enter__.return_value
-        self.assertEqual(cursor.execute.call_args.args[1], (end, "Updated", None, 12, 7))
+        self.assertEqual(
+            cursor.execute.call_args.args[1], (end, "Updated", None, 12, 7)
+        )
         self.assertEqual(overlap.call_args.kwargs["end_timestamp"], end)
         connection.commit.assert_called_once()
 
     def test_invalid_custom_end_does_not_save(self):
         self.sign_in()
         start = datetime(2026, 8, 25, 9, 0, tzinfo=NZ_TIME_ZONE)
-        selected = (12, 22, "Course planning", start, start + timedelta(hours=1), "Planning", None)
+        selected = (
+            12,
+            22,
+            "Course planning",
+            start,
+            start + timedelta(hours=1),
+            "Planning",
+            None,
+        )
         for end in ("", "invalid", "2026-08-25T08:59", "2026-08-25T09:00"):
             with self.subTest(end=end):
                 connection = MagicMock()
-                with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-                    "momentum.routes.time_entries.most_recent_eligible_entry", return_value=selected
-                ), patch("momentum.routes.time_entries.has_overlapping_time_entry") as overlap:
-                    response = self.client.post("/time-entries/12/finish", data={
-                        "activity": "Planning", "end_timestamp": end, "next": "/projects/22"
-                    })
+                with (
+                    patch(
+                        "momentum.routes.time_entries.get_db", return_value=connection
+                    ),
+                    patch(
+                        "momentum.routes.time_entries.most_recent_eligible_entry",
+                        return_value=selected,
+                    ),
+                    patch(
+                        "momentum.routes.time_entries.has_overlapping_time_entry"
+                    ) as overlap,
+                ):
+                    response = self.client.post(
+                        "/time-entries/12/finish",
+                        data={
+                            "activity": "Planning",
+                            "end_timestamp": end,
+                            "next": "/projects/22",
+                        },
+                    )
                 self.assertEqual(response.headers["Location"], "/projects/22")
                 connection.commit.assert_not_called()
                 overlap.assert_not_called()
@@ -182,8 +233,12 @@ class FinishTimeEntryTests(unittest.TestCase):
         self.sign_in()
         connection = MagicMock()
 
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.most_recent_eligible_entry", return_value=None
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch(
+                "momentum.routes.time_entries.most_recent_eligible_entry",
+                return_value=None,
+            ),
         ):
             response = self.client.post(
                 "/time-entries/12/finish",
@@ -199,14 +254,27 @@ class FinishTimeEntryTests(unittest.TestCase):
         self.sign_in()
         connection = MagicMock()
         now = datetime(2026, 8, 25, 10, 0, tzinfo=NZ_TIME_ZONE)
-        selected_entry = (12, 22, "Course planning", now - timedelta(hours=1), now - timedelta(minutes=30), "Planning", None)
+        selected_entry = (
+            12,
+            22,
+            "Course planning",
+            now - timedelta(hours=1),
+            now - timedelta(minutes=30),
+            "Planning",
+            None,
+        )
 
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.datetime"
-        ) as mocked_datetime, patch(
-            "momentum.routes.time_entries.most_recent_eligible_entry", return_value=selected_entry
-        ), patch(
-            "momentum.routes.time_entries.has_overlapping_time_entry", return_value=True
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch("momentum.routes.time_entries.datetime") as mocked_datetime,
+            patch(
+                "momentum.routes.time_entries.most_recent_eligible_entry",
+                return_value=selected_entry,
+            ),
+            patch(
+                "momentum.routes.time_entries.has_overlapping_time_entry",
+                return_value=True,
+            ),
         ):
             mocked_datetime.now.return_value = now
             response = self.client.post(
@@ -222,13 +290,27 @@ class FinishTimeEntryTests(unittest.TestCase):
         self.sign_in()
         connection = MagicMock()
         now = datetime(2026, 8, 25, 10, 0, tzinfo=NZ_TIME_ZONE)
-        selected_entry = (13, 22, "Course planning", now - timedelta(minutes=20), now - timedelta(minutes=5), "Review", None)
+        selected_entry = (
+            13,
+            22,
+            "Course planning",
+            now - timedelta(minutes=20),
+            now - timedelta(minutes=5),
+            "Review",
+            None,
+        )
 
-        with patch("momentum.routes.time_entries.get_db", return_value=connection), patch(
-            "momentum.routes.time_entries.datetime"
-        ) as mocked_datetime, patch(
-            "momentum.routes.time_entries.most_recent_eligible_entry", return_value=selected_entry
-        ), patch("momentum.routes.time_entries.has_overlapping_time_entry") as overlap_check:
+        with (
+            patch("momentum.routes.time_entries.get_db", return_value=connection),
+            patch("momentum.routes.time_entries.datetime") as mocked_datetime,
+            patch(
+                "momentum.routes.time_entries.most_recent_eligible_entry",
+                return_value=selected_entry,
+            ),
+            patch(
+                "momentum.routes.time_entries.has_overlapping_time_entry"
+            ) as overlap_check,
+        ):
             mocked_datetime.now.return_value = now
             response = self.client.post(
                 "/time-entries/12/finish",

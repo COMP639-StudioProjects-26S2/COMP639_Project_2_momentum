@@ -1,16 +1,35 @@
 """Time-entry routes for SCRUM-48, SCRUM-51, SCRUM-53, and SCRUM-55."""
 
 import calendar as calendar_module
-import psycopg2
-
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, has_request_context, jsonify, redirect, render_template, request, session, url_for
+import psycopg2
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from psycopg2.errors import ExclusionViolation
 
-from ..db import get_db
 from ..achievements import award_achievements, queue_achievement_notifications
+from ..auth import login_required
+from ..db import get_db
+from ..label_values import (
+    ENTRY_LABEL_VALUES_SQL,
+    insert_label_assignments,
+    label_form_state,
+    label_submission_present,
+    label_values_from_row,
+    prepare_label_inputs,
+    sync_label_assignments,
+)
 from ..metric_values import (
     ENTRY_METRIC_VALUES_SQL,
     insert_metric_values,
@@ -19,31 +38,39 @@ from ..metric_values import (
     prepare_metric_inputs,
     sync_metric_values,
 )
-from ..label_values import (
-    ENTRY_LABEL_VALUES_SQL,
-    insert_label_assignments,
-    label_form_state,
-    label_submission_present,
-    prepare_label_inputs,
-    label_values_from_row,
-    sync_label_assignments,
+from ..project_access import recordable_project
+from ..repositories.time_entries import (
+    editable_entry,
+    most_recent_eligible_entry,
+)
+from ..services.time_entries import (
+    calendar_hour_label,
+    calendar_picker_month,
+    calendar_week,
+    display_timestamp,
+    entry_form,
+    form_values,
+    local_timestamp,
+    parse_timestamp,
+    shifted_month,
+    valid_filter_date,
+    validate_time_entry,
 )
 from ..time_entry_validation import has_overlapping_time_entry
-from .projects import login_required
-
+from ..timezones import user_time_zone
 
 bp = Blueprint("time_entries", __name__)
 LOCAL_TIME_ZONE = ZoneInfo("Pacific/Auckland")
-PROJECT_COLOURS = ("#1769aa", "#167d7f", "#c56a18", "#7c3aed", "#be123c", "#047857", "#9a3412", "#4338ca")
-
-
-def user_time_zone():
-    """Return the signed-in user's validated display timezone."""
-    try:
-        name = session.get("timezone", "Pacific/Auckland") if has_request_context() else "Pacific/Auckland"
-        return ZoneInfo(name)
-    except (KeyError, TypeError, ValueError):
-        return LOCAL_TIME_ZONE
+PROJECT_COLOURS = (
+    "#1769aa",
+    "#167d7f",
+    "#c56a18",
+    "#7c3aed",
+    "#be123c",
+    "#047857",
+    "#9a3412",
+    "#4338ca",
+)
 
 
 def current_user_id():
@@ -53,7 +80,11 @@ def current_user_id():
 
 def safe_internal_url(value, fallback):
     """Accept a local return path without allowing an external redirect."""
-    return value if value and value.startswith("/") and not value.startswith("//") else fallback
+    return (
+        value
+        if value and value.startswith("/") and not value.startswith("//")
+        else fallback
+    )
 
 
 def metric_submission_present(form):
@@ -91,223 +122,17 @@ def current_label_form_state(connection, user_id, entry_id=None):
 
 
 def accessible_project(project_id, user_id):
-    """Return the project and role when the user may record time for it."""
-    connection = get_db()
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT projects.project_id,
-                   COALESCE(accessible_project_path(projects.project_id, project_members.user_id), projects.name),
-                   project_members.role
-            FROM projects
-            JOIN project_members ON project_members.project_id = projects.project_id
-            WHERE projects.project_id = %s
-              AND project_members.user_id = %s
-              AND project_members.role IN ('owner', 'collaborator')
-              AND projects.archived_at IS NULL
-            """,
-            (project_id, user_id),
-        )
-        return cursor.fetchone()
-
-
-def form_values(form):
-    """Return safely redisplayable values from the time-entry form."""
-    entry_date = form.get("entry_date", "")
-    end_date = form.get("end_date", "")
-    start_time = form.get("start_time", "")
-    end_time = form.get("end_time", "")
-
-    # Keep accepting the earlier datetime-local field names for existing
-    # callers/tests while the UI uses the easier date + start/end time fields.
-    start_timestamp = form.get("start_timestamp", "")
-    end_timestamp = form.get("end_timestamp", "")
-    if not entry_date and start_timestamp:
-        try:
-            start_value = datetime.fromisoformat(start_timestamp)
-            entry_date = start_value.date().isoformat()
-            start_time = start_value.strftime("%H:%M")
-        except ValueError:
-            pass
-    if not end_time and end_timestamp:
-        try:
-            end_value = datetime.fromisoformat(end_timestamp)
-            end_date = end_value.date().isoformat()
-            end_time = end_value.strftime("%H:%M")
-        except ValueError:
-            pass
-
-    if entry_date and start_time:
-        start_timestamp = f"{entry_date}T{start_time}"
-    if end_date and end_time:
-        end_timestamp = f"{end_date}T{end_time}"
-
-    return {
-        "project_id": form.get("project_id", "").strip(),
-        "entry_date": entry_date,
-        "end_date": end_date or entry_date,
-        "start_time": start_time,
-        "end_time": end_time,
-        "start_timestamp": start_timestamp,
-        "end_timestamp": end_timestamp,
-        "activity": form.get("activity", "").strip(),
-        "description": form.get("description", "").strip(),
-    }
-
-
-def parse_timestamp(value, label, errors):
-    """Parse browser datetime-local input in the user's display timezone."""
-    if not value:
-        errors.append(f"Enter a {label.lower()}.")
-        return None
-    try:
-        return datetime.fromisoformat(value).replace(tzinfo=user_time_zone())
-    except ValueError:
-        errors.append(f"Enter a valid {label.lower()}.")
-        return None
-
-
-def validate_time_entry(values):
-    """Validate required fields and return parsed timestamps plus errors."""
-    errors = []
-    start_timestamp = parse_timestamp(values["start_timestamp"], "Start date and time", errors)
-    end_timestamp = parse_timestamp(values["end_timestamp"], "End date and time", errors)
-
-    if not values["activity"]:
-        errors.append("Enter an activity.")
-    elif len(values["activity"]) > 150:
-        errors.append("Activity must be 150 characters or fewer.")
-
-    if start_timestamp and end_timestamp and end_timestamp <= start_timestamp:
-        errors.append("End time must be later than the start time.")
-
-    return start_timestamp, end_timestamp, errors
-
-
-def display_timestamp(value):
-    """Format a stored timestamp in the team's agreed local display time."""
-    if getattr(value, "tzinfo", None) is not None:
-        value = value.astimezone(user_time_zone())
-    return value.strftime("%d %b %Y, %H:%M")
-
-
-def local_timestamp(value):
-    """Return a database timestamp in the user's timezone."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=user_time_zone())
-    return value.astimezone(user_time_zone())
+    """Load an active writable project using the shared access policy."""
+    with get_db().cursor() as cursor:
+        return recordable_project(cursor, project_id, user_id)
 
 
 def entry_is_active(start_timestamp, end_timestamp, now=None):
     """Return whether an entry is currently in progress and can be finished."""
     current_time = now or datetime.now(user_time_zone())
     return (
-        local_timestamp(start_timestamp)
-        < current_time
-        < local_timestamp(end_timestamp)
+        local_timestamp(start_timestamp) < current_time < local_timestamp(end_timestamp)
     )
-
-
-def most_recent_eligible_entry(connection, user_id, current_time):
-    """Return the user's latest editable entry that started before now."""
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT te.time_entry_id, te.project_id,
-                   COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
-                   te.start_timestamp, te.end_timestamp,
-                   te.activity, te.description
-            FROM time_entries AS te
-            INNER JOIN projects AS p ON p.project_id = te.project_id
-            INNER JOIN project_members AS pm
-                ON pm.project_id = te.project_id
-               AND pm.user_id = te.user_id
-               AND pm.role IN ('owner', 'collaborator')
-            WHERE te.user_id = %s
-              AND te.start_timestamp < %s
-            ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
-            LIMIT 1
-            """,
-            (user_id, current_time),
-        )
-        return cursor.fetchone()
-
-
-def editable_entry(connection, entry_id, user_id):
-    """Load an entry only when its author still has write access to the project."""
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT te.time_entry_id, te.project_id,
-                   COALESCE(accessible_project_path(p.project_id, te.user_id), p.name),
-                   te.start_timestamp, te.end_timestamp,
-                   te.activity, te.description
-            FROM time_entries AS te
-            INNER JOIN projects AS p ON p.project_id = te.project_id
-            INNER JOIN project_members AS pm
-                ON pm.project_id = te.project_id
-               AND pm.user_id = te.user_id
-               AND pm.role IN ('owner', 'collaborator')
-            WHERE te.time_entry_id = %s AND te.user_id = %s
-            """,
-            (entry_id, user_id),
-        )
-        return cursor.fetchone()
-
-
-def entry_form(row):
-    """Convert a stored entry to values accepted by the shared form controls."""
-    start = row[3].astimezone(user_time_zone()) if row[3].tzinfo else row[3]
-    end = row[4].astimezone(user_time_zone()) if row[4].tzinfo else row[4]
-    return {
-        "entry_date": start.date().isoformat(),
-        "end_date": end.date().isoformat(),
-        "start_time": start.strftime("%H:%M"),
-        "end_time": end.strftime("%H:%M"),
-        "activity": row[5],
-        "description": row[6] or "",
-    }
-
-
-def valid_filter_date(value):
-    """Return an ISO date supplied by the timeline filter, or an empty value."""
-    if not value:
-        return ""
-    try:
-        return date.fromisoformat(value).isoformat()
-    except ValueError:
-        return ""
-
-
-def calendar_week(value):
-    """Return the Monday beginning the requested calendar week."""
-    try:
-        selected_date = date.fromisoformat(value) if value else datetime.now(user_time_zone()).date()
-    except ValueError:
-        selected_date = datetime.now(user_time_zone()).date()
-    return selected_date - timedelta(days=selected_date.weekday())
-
-
-def calendar_picker_month(value, fallback):
-    """Return the first day of the requested picker month."""
-    try:
-        return datetime.strptime(value, "%Y-%m").date().replace(day=1)
-    except (TypeError, ValueError):
-        return fallback.replace(day=1)
-
-
-def shifted_month(month_start, offset):
-    """Move a first-of-month date by the requested number of months."""
-    month_index = month_start.year * 12 + month_start.month - 1 + offset
-    return date(month_index // 12, month_index % 12 + 1, 1)
-
-
-def calendar_hour_label(hour):
-    """Return a compact 12-hour clock label for the fixed 24-hour grid."""
-    clock_hour = hour % 24
-    suffix = " AM" if clock_hour < 12 else " PM"
-    display_hour = clock_hour % 12 or 12
-    return f"{display_hour}{suffix}"
 
 
 @bp.get("/timeline")
@@ -413,7 +238,7 @@ def overall_timeline():
                AND pm.user_id = %s
                AND pm.role IN ('owner', 'collaborator')
             INNER JOIN projects AS p ON p.project_id = te.project_id
-            WHERE {' AND '.join(conditions)}
+            WHERE {" AND ".join(conditions)}
             ORDER BY te.start_timestamp DESC, te.time_entry_id DESC
             """,
             tuple(parameters),
@@ -451,7 +276,7 @@ def overall_timeline():
         projects=projects,
         available_labels=available_labels,
         filters=filters,
-        quick_update_now=current_time.strftime('%Y-%m-%dT%H:%M:%S'),
+        quick_update_now=current_time.strftime("%Y-%m-%dT%H:%M:%S"),
         quick_update_timezone=str(user_time_zone()),
     )
 
@@ -511,7 +336,6 @@ def project_time_summary():
     )
 
 
-
 @bp.get("/calendar")
 @login_required
 def calendar_view():
@@ -520,7 +344,9 @@ def calendar_view():
     timezone = user_time_zone()
     today = datetime.now(timezone).date()
     view = "day" if request.args.get("view") == "day" else "week"
-    requested_date = calendar_week(request.args.get("date", "")) if view == "day" else None
+    requested_date = (
+        calendar_week(request.args.get("date", "")) if view == "day" else None
+    )
     if view == "day" and request.args.get("date"):
         try:
             requested_date = date.fromisoformat(request.args["date"])
@@ -528,12 +354,17 @@ def calendar_view():
             requested_date = today
     elif view == "day":
         requested_date = today
-    week_start = calendar_week(request.args.get("week", requested_date.isoformat() if requested_date else ""))
+    week_start = calendar_week(
+        request.args.get("week", requested_date.isoformat() if requested_date else "")
+    )
     range_start = requested_date if view == "day" else week_start
     range_end = range_start + timedelta(days=1 if view == "day" else 7)
     start_boundary = datetime.combine(range_start, time.min, tzinfo=timezone)
     end_boundary = datetime.combine(range_end, time.min, tzinfo=timezone)
-    days = [range_start + timedelta(days=offset) for offset in range((range_end - range_start).days)]
+    days = [
+        range_start + timedelta(days=offset)
+        for offset in range((range_end - range_start).days)
+    ]
     day_entries = {day: [] for day in days}
     connection = get_db()
 
@@ -594,12 +425,22 @@ def calendar_view():
     for row in rows:
         if selected_projects and row[1] not in selected_projects:
             continue
-        start_value = row[3].astimezone(timezone) if row[3].tzinfo else row[3].replace(tzinfo=timezone)
-        end_value = row[4].astimezone(timezone) if row[4].tzinfo else row[4].replace(tzinfo=timezone)
+        start_value = (
+            row[3].astimezone(timezone)
+            if row[3].tzinfo
+            else row[3].replace(tzinfo=timezone)
+        )
+        end_value = (
+            row[4].astimezone(timezone)
+            if row[4].tzinfo
+            else row[4].replace(tzinfo=timezone)
+        )
         visible_start = max(start_value, start_boundary)
         visible_end = min(end_value, end_boundary)
         segment_start = visible_start
-        original_duration_minutes = max(1, int((end_value - start_value).total_seconds() / 60))
+        original_duration_minutes = max(
+            1, int((end_value - start_value).total_seconds() / 60)
+        )
 
         # A database entry remains one record, but an overnight entry is drawn
         # as one visual segment per calendar day so it wraps at midnight.
@@ -653,13 +494,22 @@ def calendar_view():
                 group = []
                 group_end = -1
             group.append(entry)
-            group_end = max(group_end, entry["start_minutes"] + entry["duration_minutes"])
+            group_end = max(
+                group_end, entry["start_minutes"] + entry["duration_minutes"]
+            )
         if group:
             groups.append(group)
         for overlap_group in groups:
             lane_ends = []
             for entry in overlap_group:
-                lane = next((i for i, end in enumerate(lane_ends) if end <= entry["start_minutes"]), len(lane_ends))
+                lane = next(
+                    (
+                        i
+                        for i, end in enumerate(lane_ends)
+                        if end <= entry["start_minutes"]
+                    ),
+                    len(lane_ends),
+                )
                 if lane == len(lane_ends):
                     lane_ends.append(0)
                 lane_ends[lane] = entry["start_minutes"] + entry["duration_minutes"]
@@ -674,8 +524,16 @@ def calendar_view():
     grid_start_hour = 0 if full_day else 7
     grid_end_hour = 24 if full_day else 19
     if all_entries and not full_day:
-        grid_start_hour = min(grid_start_hour, min(entry["start_minutes"] // 60 for entry in all_entries))
-        grid_end_hour = max(grid_end_hour, max(min(24, (entry["start_minutes"] + entry["duration_minutes"] + 59) // 60) for entry in all_entries))
+        grid_start_hour = min(
+            grid_start_hour, min(entry["start_minutes"] // 60 for entry in all_entries)
+        )
+        grid_end_hour = max(
+            grid_end_hour,
+            max(
+                min(24, (entry["start_minutes"] + entry["duration_minutes"] + 59) // 60)
+                for entry in all_entries
+            ),
+        )
     pixels_per_hour = 44
     grid_height = (grid_end_hour - grid_start_hour) * pixels_per_hour
 
@@ -728,18 +586,29 @@ def calendar_view():
         "full_day": "1" if full_day else None,
     }
     period_key = "date" if view == "day" else "week"
+
     def calendar_url(period=None, **extra):
         values = dict(shared_args)
         if period is not None:
             values[period_key] = period.isoformat()
         values.update(extra)
-        return url_for("time_entries.calendar_view", **{key: value for key, value in values.items() if value is not None})
+        return url_for(
+            "time_entries.calendar_view",
+            **{key: value for key, value in values.items() if value is not None},
+        )
 
     projects = [
-        {"project_id": row[0], "name": row[1], "colour": PROJECT_COLOURS[index % len(PROJECT_COLOURS)], "selected": row[0] in selected_projects}
+        {
+            "project_id": row[0],
+            "name": row[1],
+            "colour": PROJECT_COLOURS[index % len(PROJECT_COLOURS)],
+            "selected": row[0] in selected_projects,
+        }
         for index, row in enumerate(project_rows)
     ]
-    colour_by_project = {project["project_id"]: project["colour"] for project in projects}
+    colour_by_project = {
+        project["project_id"]: project["colour"] for project in projects
+    }
     for entry in all_entries:
         entry["colour"] = colour_by_project.get(entry["project_id"], PROJECT_COLOURS[0])
 
@@ -755,9 +624,22 @@ def calendar_view():
         selected_projects=selected_projects,
         previous_url=calendar_url(previous_period),
         next_url=calendar_url(next_period),
-        today_url=calendar_url(today if view == "day" else calendar_week(today.isoformat())),
-        week_url=url_for("time_entries.calendar_view", week=week_start.isoformat(), projects=shared_args["projects"], full_day=shared_args["full_day"]),
-        day_url=url_for("time_entries.calendar_view", view="day", date=(requested_date or today).isoformat(), projects=shared_args["projects"], full_day=shared_args["full_day"]),
+        today_url=calendar_url(
+            today if view == "day" else calendar_week(today.isoformat())
+        ),
+        week_url=url_for(
+            "time_entries.calendar_view",
+            week=week_start.isoformat(),
+            projects=shared_args["projects"],
+            full_day=shared_args["full_day"],
+        ),
+        day_url=url_for(
+            "time_entries.calendar_view",
+            view="day",
+            date=(requested_date or today).isoformat(),
+            projects=shared_args["projects"],
+            full_day=shared_args["full_day"],
+        ),
         is_current_period=today in days,
         full_day=full_day,
         range_toggle_url=calendar_url(range_start, full_day=None if full_day else "1"),
@@ -780,8 +662,18 @@ def calendar_view():
         grid_start_hour=grid_start_hour,
         grid_end_hour=grid_end_hour,
         pixels_per_hour=pixels_per_hour,
-        create_entry_url=url_for("time_entries.create_from_timeline", next=request.full_path),
-        current_time_top=((datetime.now(timezone).hour * 60 + datetime.now(timezone).minute - grid_start_hour * 60) / 60 * pixels_per_hour),
+        create_entry_url=url_for(
+            "time_entries.create_from_timeline", next=request.full_path
+        ),
+        current_time_top=(
+            (
+                datetime.now(timezone).hour * 60
+                + datetime.now(timezone).minute
+                - grid_start_hour * 60
+            )
+            / 60
+            * pixels_per_hour
+        ),
     )
 
 
@@ -791,7 +683,9 @@ def create_from_timeline():
     """Create a time entry from the overall timeline."""
     user_id = current_user_id()
     connection = get_db()
-    return_url = safe_internal_url(request.values.get("next"), url_for("time_entries.overall_timeline"))
+    return_url = safe_internal_url(
+        request.values.get("next"), url_for("time_entries.overall_timeline")
+    )
 
     with connection.cursor() as cursor:
         cursor.execute(
@@ -988,9 +882,14 @@ def create(project_id):
     errors.extend(label_errors)
     if errors:
         return render_template(
-            "time_entries/create.html", project=project, form=form, errors=errors,
-            metric_access=metric_access, metric_inputs=metric_inputs,
-            label_access=label_access, label_inputs=label_inputs,
+            "time_entries/create.html",
+            project=project,
+            form=form,
+            errors=errors,
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         ), 400
 
     # SCRUM-50: Check every project entry owned by this user before saving.
@@ -1054,7 +953,9 @@ def create(project_id):
                 "time_entries/create.html",
                 project=project,
                 form=form,
-                errors=["This entry overlaps another time entry. Choose a different time range."],
+                errors=[
+                    "This entry overlaps another time entry. Choose a different time range."
+                ],
                 metric_access=metric_access,
                 metric_inputs=metric_inputs,
                 label_access=label_access,
@@ -1066,7 +967,9 @@ def create(project_id):
         connection.rollback()
         return (
             render_template(
-                "time_entries/create.html", project=project, form=form,
+                "time_entries/create.html",
+                project=project,
+                form=form,
                 errors=[
                     "The Time Entry and its Metric values could not be saved. "
                     "Check the values and try again."
@@ -1103,15 +1006,26 @@ def finish(entry_id):
         flash("You have no eligible time entry to update.", "info")
         return redirect(url_for("time_entries.overall_timeline"))
     if selected_entry[0] != entry_id:
-        flash("Only your most recent eligible time entry can be quick updated.", "danger")
+        flash(
+            "Only your most recent eligible time entry can be quick updated.", "danger"
+        )
         return redirect(url_for("time_entries.overall_timeline"))
 
     if "end_timestamp" in request.form:
         errors = []
-        finished_at = parse_timestamp(request.form["end_timestamp"], "End date and time", errors)
+        finished_at = parse_timestamp(
+            request.form["end_timestamp"], "End date and time", errors
+        )
         if errors or finished_at <= local_timestamp(selected_entry[3]):
-            flash(errors[0] if errors else "End time must be later than the start time.", "danger")
-            return redirect(safe_internal_url(request.form.get("next"), url_for("time_entries.overall_timeline")))
+            flash(
+                errors[0] if errors else "End time must be later than the start time.",
+                "danger",
+            )
+            return redirect(
+                safe_internal_url(
+                    request.form.get("next"), url_for("time_entries.overall_timeline")
+                )
+            )
 
     if has_overlapping_time_entry(
         connection,
@@ -1149,7 +1063,11 @@ def finish(entry_id):
 
     flash("Time entry updated.", "success")
     queue_achievement_notifications(newly_unlocked)
-    return redirect(safe_internal_url(request.form.get("next"), url_for("time_entries.overall_timeline")))
+    return redirect(
+        safe_internal_url(
+            request.form.get("next"), url_for("time_entries.overall_timeline")
+        )
+    )
 
 
 @bp.post("/time-entries/<int:entry_id>/reschedule")
@@ -1163,8 +1081,12 @@ def reschedule(entry_id):
         return jsonify(error="Time entry not found."), 404
 
     errors = []
-    start_timestamp = parse_timestamp(request.form.get("start_timestamp", ""), "Start date and time", errors)
-    end_timestamp = parse_timestamp(request.form.get("end_timestamp", ""), "End date and time", errors)
+    start_timestamp = parse_timestamp(
+        request.form.get("start_timestamp", ""), "Start date and time", errors
+    )
+    end_timestamp = parse_timestamp(
+        request.form.get("end_timestamp", ""), "End date and time", errors
+    )
     if start_timestamp and end_timestamp and end_timestamp <= start_timestamp:
         errors.append("End time must be later than the start time.")
     if errors:
@@ -1229,10 +1151,12 @@ def delete(entry_id):
 
     connection.commit()
     flash("Time entry deleted successfully.", "success")
-    return redirect(safe_internal_url(
-        request.form.get("next"),
-        url_for("projects.view_project", project_id=deleted_entry[0]),
-    ))
+    return redirect(
+        safe_internal_url(
+            request.form.get("next"),
+            url_for("projects.view_project", project_id=deleted_entry[0]),
+        )
+    )
 
 
 @bp.get("/time-entries/<int:entry_id>/duplicate")
@@ -1253,7 +1177,9 @@ def duplicate(entry_id):
             end_time=values["end_time"],
             activity=values["activity"],
             description=values["description"],
-            next=safe_internal_url(request.args.get("next"), url_for("time_entries.overall_timeline")),
+            next=safe_internal_url(
+                request.args.get("next"), url_for("time_entries.overall_timeline")
+            ),
         )
     )
 
@@ -1342,7 +1268,9 @@ def edit(entry_id):
             "time_entries/edit.html",
             project=project,
             form=form,
-            errors=["This time entry conflicts with an existing entry. Choose a different time range."],
+            errors=[
+                "This time entry conflicts with an existing entry. Choose a different time range."
+            ],
             return_url=return_url,
             metric_access=metric_access,
             metric_inputs=metric_inputs,
@@ -1359,17 +1287,19 @@ def edit(entry_id):
                     activity = %s, description = %s
                 WHERE time_entry_id = %s AND user_id = %s
                 """,
-                (start_timestamp, end_timestamp, form["activity"],
-                 form["description"] or None, entry_id, user_id),
+                (
+                    start_timestamp,
+                    end_timestamp,
+                    form["activity"],
+                    form["description"] or None,
+                    entry_id,
+                    user_id,
+                ),
             )
             if change_metrics:
-                sync_metric_values(
-                    cursor, entry_id, metric_values, available_metrics
-                )
+                sync_metric_values(cursor, entry_id, metric_values, available_metrics)
             if change_labels:
-                sync_label_assignments(
-                    cursor, entry_id, label_ids, available_labels
-                )
+                sync_label_assignments(cursor, entry_id, label_ids, available_labels)
         newly_unlocked = award_achievements(
             connection,
             user_id,
@@ -1380,21 +1310,33 @@ def edit(entry_id):
     except ExclusionViolation:
         connection.rollback()
         return render_template(
-            "time_entries/edit.html", project=project, form=form, return_url=return_url,
-            errors=["This entry overlaps another time entry. Choose a different time range."],
-            metric_access=metric_access, metric_inputs=metric_inputs,
-            label_access=label_access, label_inputs=label_inputs,
+            "time_entries/edit.html",
+            project=project,
+            form=form,
+            return_url=return_url,
+            errors=[
+                "This entry overlaps another time entry. Choose a different time range."
+            ],
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         ), 409
     except psycopg2.Error:
         connection.rollback()
         return render_template(
-            "time_entries/edit.html", project=project, form=form, return_url=return_url,
+            "time_entries/edit.html",
+            project=project,
+            form=form,
+            return_url=return_url,
             errors=[
                 "The Time Entry and its Metric values could not be saved. "
                 "Check the values and try again."
             ],
-            metric_access=metric_access, metric_inputs=metric_inputs,
-            label_access=label_access, label_inputs=label_inputs,
+            metric_access=metric_access,
+            metric_inputs=metric_inputs,
+            label_access=label_access,
+            label_inputs=label_inputs,
         ), 400
 
     flash("Time entry updated successfully.", "success")

@@ -29,14 +29,16 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             (2, "casey", "casey@example.com", "collaborator", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Transfer ownership", response.data)
         self.assertIn(b'href="/projects/8/transfer-ownership"', response.data)
 
-    def test_owner_transfer_page_lists_members_and_non_members_and_confirms_role_change(self):
+    def test_owner_transfer_page_lists_members_and_non_members_and_confirms_role_change(
+        self,
+    ):
         self.log_in()
         connection, cursor = self.connection()
         cursor.fetchone.return_value = (8, "Alpha")
@@ -45,13 +47,15 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             (3, "riley", "riley@example.com", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/transfer-ownership")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"casey", response.data)
         self.assertIn(b"riley", response.data)
-        self.assertIn(b"give up the Owner role and become a Collaborator", response.data)
+        self.assertIn(
+            b"give up the Owner role and become a Collaborator", response.data
+        )
 
     def test_non_owner_does_not_see_transfer_option(self):
         self.log_in(user_id=2, username="casey")
@@ -62,7 +66,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             (2, "casey", "casey@example.com", "collaborator", None),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/members")
 
         self.assertEqual(response.status_code, 200)
@@ -78,7 +82,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             (2,),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "2"},
@@ -103,7 +107,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             None,
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "3"},
@@ -120,7 +124,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
         connection, cursor = self.connection()
         cursor.fetchone.return_value = ("Alpha", "owner")
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "1"},
@@ -140,7 +144,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             None,
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "99999"},
@@ -157,7 +161,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
         connection, cursor = self.connection()
         cursor.fetchone.return_value = ("Alpha", "collaborator")
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "3"},
@@ -169,13 +173,12 @@ class TransferProjectOwnershipTests(unittest.TestCase):
         sql = "\n".join(call.args[0] for call in cursor.execute.call_args_list)
         self.assertNotIn("UPDATE project_members", sql)
 
-
     def test_non_owner_self_target_is_still_denied_as_non_owner(self):
         self.log_in(user_id=2, username="casey")
         connection, cursor = self.connection()
         cursor.fetchone.return_value = ("Alpha", "collaborator")
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "2"},
@@ -194,14 +197,17 @@ class TransferProjectOwnershipTests(unittest.TestCase):
             (2,),
         ]
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.post(
                 "/projects/8/transfer-ownership",
                 data={"user_id": "2"},
             )
 
         self.assertEqual(response.status_code, 302)
-        statements = [" ".join(call.args[0].split()).upper() for call in cursor.execute.call_args_list]
+        statements = [
+            " ".join(call.args[0].split()).upper()
+            for call in cursor.execute.call_args_list
+        ]
         write_statements = [
             statement
             for statement in statements
@@ -218,7 +224,7 @@ class TransferProjectOwnershipTests(unittest.TestCase):
         connection, cursor = self.connection()
         cursor.fetchone.return_value = None
 
-        with patch("momentum.routes.projects.get_db", return_value=connection):
+        with patch("momentum.routes.project_members.get_db", return_value=connection):
             response = self.client.get("/projects/8/transfer-ownership")
 
         self.assertEqual(response.status_code, 403)

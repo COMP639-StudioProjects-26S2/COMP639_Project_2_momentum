@@ -2,7 +2,6 @@
 
 from .db import get_db
 
-
 PROJECT_HIERARCHY_FIELDS = (
     "project",
     "level_2",
@@ -58,4 +57,3 @@ def expand_accessible_project_ids(user_id, project_ids, connection=None):
             (project_ids, user_id),
         )
         return [row[0] for row in cursor.fetchall()]
-

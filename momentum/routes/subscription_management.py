@@ -1,13 +1,22 @@
 """CMP2-4 subscription status and end-of-period cancellation."""
 
-import psycopg2
 from hmac import compare_digest
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
+import psycopg2
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from ..auth import login_required
 from ..db import get_db
 from ..subscription_state import store_subscription_session
-from .profile import login_required
-
 
 bp = Blueprint("subscription_management", __name__, url_prefix="/subscription")
 
@@ -16,7 +25,9 @@ bp = Blueprint("subscription_management", __name__, url_prefix="/subscription")
 @login_required
 def dismiss_expiry_reminder():
     token = session.get("subscription_reminder_token", "")
-    if not token or not compare_digest(token.encode(), request.form.get("token", "").encode()):
+    if not token or not compare_digest(
+        token.encode(), request.form.get("token", "").encode()
+    ):
         abort(403)
     expires_at = session.get("subscription_expires_at", "")
     if not expires_at:
@@ -49,8 +60,11 @@ def dismiss_expiry_reminder():
     connection.commit()
     session["subscription_reminder_dismissed_for"] = row[0].isoformat()
     target = request.form.get("next", "")
-    if (not target.startswith("/") or target.startswith("//")
-            or any(char in target for char in ("\\", "\r", "\n", "\t"))):
+    if (
+        not target.startswith("/")
+        or target.startswith("//")
+        or any(char in target for char in ("\\", "\r", "\n", "\t"))
+    ):
         target = url_for("projects.project_list")
     return redirect(target)
 
@@ -146,7 +160,9 @@ def cancel_subscription():
             flash("There is no active paid subscription to cancel.", "warning")
             return redirect(url_for("subscription_management.manage_subscription"))
         if subscription["cancel_requested_at"] is not None:
-            flash("Cancellation is already scheduled for the current period end.", "info")
+            flash(
+                "Cancellation is already scheduled for the current period end.", "info"
+            )
             return redirect(url_for("subscription_management.manage_subscription"))
         return render_template(
             "subscription/cancel_confirmation.html",

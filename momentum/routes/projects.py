@@ -33,6 +33,7 @@ from ..db import (
 from ..image_uploads import detect_image_extension, image_directory, remove_stored_image
 from ..metric_values import ENTRY_METRIC_VALUES_SQL, metric_values_from_row
 from ..project_access import accessible_project, owner_project
+from ..rewards import BORDERS
 from ..services.projects import project_collection_tree, validate_project_form
 from .project_members import register_project_routes
 
@@ -253,7 +254,9 @@ def all_project_time_entries(cursor, project_id):
             te.end_timestamp,
             te.activity,
             te.description,
-            {ENTRY_METRIC_VALUES_SQL} AS metric_values
+            {ENTRY_METRIC_VALUES_SQL} AS metric_values,
+            u.profile_image_path,
+            (SELECT equipped_border FROM reward_wallets rw WHERE rw.user_id = u.user_id)
         FROM time_entries AS te
         INNER JOIN users AS u ON u.user_id = te.user_id
         WHERE te.project_id = %s
@@ -281,6 +284,8 @@ def all_project_time_entries(cursor, project_id):
                 "time_entry_id": row[0],
                 "user_id": row[1],
                 "username": row[2],
+                "has_profile_image": bool(row[8]) if len(row) > 8 else False,
+                "border": row[9] if len(row) > 9 and row[9] in BORDERS else "default",
                 "start_timestamp": _display_timestamp(row[3]),
                 "end_timestamp": _display_timestamp(row[4]),
                 "activity": row[5],
@@ -424,6 +429,31 @@ def view_project(project_id):
     return render_project_overview(project_id, missing_status=403)
 
 
+@bp.get("/<int:project_id>/users/<int:user_id>/image")
+@login_required
+def user_profile_image(project_id, user_id):
+    """Serve avatars for people visible in an accessible project."""
+    with get_db().cursor() as cursor:
+        if accessible_project(cursor, project_id) is None:
+            abort(403)
+        cursor.execute(
+            """
+            SELECT u.profile_image_path FROM users u
+            WHERE u.user_id = %s AND (
+                EXISTS (SELECT 1 FROM project_members pm
+                        WHERE pm.project_id = %s AND pm.user_id = u.user_id)
+                OR EXISTS (SELECT 1 FROM time_entries te
+                           WHERE te.project_id = %s AND te.user_id = u.user_id)
+            )
+            """,
+            (user_id, project_id, project_id),
+        )
+        row = cursor.fetchone()
+    if not row or not row[0] or Path(row[0]).name != row[0]:
+        abort(404)
+    return send_from_directory(image_directory("profile"), row[0], max_age=0)
+
+
 @bp.get("/<int:project_id>/leaderboard")
 @login_required
 def project_leaderboard(project_id):
@@ -444,7 +474,9 @@ def project_leaderboard(project_id):
                 pm.role,
                 COALESCE(SUM(ad.points), 0)::INTEGER AS achievement_points,
                 COUNT(ua.achievement_id)::INTEGER AS achievement_count,
-                MIN(ua.unlocked_at) AS first_achievement_at
+                MIN(ua.unlocked_at) AS first_achievement_at,
+                u.profile_image_path,
+                (SELECT equipped_border FROM reward_wallets rw WHERE rw.user_id = u.user_id)
             FROM project_members AS pm
             INNER JOIN users AS u ON u.user_id = pm.user_id
             LEFT JOIN user_achievements AS ua
@@ -476,6 +508,8 @@ def project_leaderboard(project_id):
             "points": row[5],
             "achievement_count": row[6],
             "first_achievement_at": row[7],
+            "has_profile_image": bool(row[8]) if len(row) > 8 else False,
+            "border": row[9] if len(row) > 9 and row[9] in BORDERS else "default",
             "is_current_user": row[0] == session["user_id"],
         }
         for rank, row in enumerate(rows, start=1)

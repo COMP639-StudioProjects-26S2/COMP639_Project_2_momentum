@@ -1,3 +1,4 @@
+{% from "projects/_avatar.html" import project_avatar with context %}
 {% extends "base.html" %}
 
 {% block title %}{{ project.name }} leaderboard | Momentum{% endblock %}
@@ -44,7 +45,7 @@
             {% for member in leaderboard %}
               <tr{% if member.is_current_user %} class="leaderboard-current-user"{% endif %}>
                 <td><span class="leaderboard-rank leaderboard-rank-{{ member.rank if member.rank <= 3 else 'other' }}">{% if member.rank == 1 %}&#9733;{% else %}{{ member.rank }}{% endif %}</span></td>
-                <td><strong>{{ member.display_name }}</strong><span>@{{ member.username }}{% if member.is_current_user %} · You{% endif %}</span></td>
+                <td><div class="project-user-identity project-user-identity-large">{{ project_avatar(member) }}<div class="leaderboard-member-name"><strong>{{ member.display_name }}</strong><span>@{{ member.username }}{% if member.is_current_user %} · You{% endif %}</span></div></div></td>
                 <td><span class="badge role-{{ member.role }}">{{ member.role|title }}</span></td>
                 <td class="text-end">{{ member.achievement_count }}</td>
                 <td class="leaderboard-points text-end">{{ member.points }}</td>

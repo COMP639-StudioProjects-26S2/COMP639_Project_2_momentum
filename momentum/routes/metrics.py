@@ -209,7 +209,7 @@ def estimate():
 
     form = {
         "metric_id": str(selected_metric["metric_id"]) if selected_metric else "",
-        "target_quantity": "",
+        "target_quantity": "1",
         "history_range": "latest10",
     }
     errors = []

@@ -24,6 +24,11 @@ def state(tier="free", *, used=False, started=None, ends=None, stored=None):
 
 class SubscriptionTrialTests(unittest.TestCase):
     def setUp(self):
+        # Keep fixed subscription fixtures independent of the machine's date.
+        clock_patch = patch("momentum.subscription_state.datetime", wraps=datetime)
+        clock = clock_patch.start()
+        self.addCleanup(clock_patch.stop)
+        clock.now.return_value = datetime(2026, 9, 24, tzinfo=timezone.utc)
         self.app = create_app({"TESTING": True, "SECRET_KEY": "test-secret"})
         self.client = self.app.test_client()
         with self.client.session_transaction() as session:

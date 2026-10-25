@@ -1,0 +1,9 @@
+{% macro project_avatar(user) -%}
+  <div class="reward-avatar-frame reward-avatar-frame-small reward-border-{{ user.border }}" aria-hidden="true">
+    {% if user.has_profile_image %}
+      <img class="user-avatar" src="{{ url_for('projects.user_profile_image', project_id=project.project_id, user_id=user.user_id) }}" alt="" loading="lazy">
+    {% else %}
+      <span class="user-avatar">{{ user.username[:1]|upper }}</span>
+    {% endif %}
+  </div>
+{%- endmacro %}

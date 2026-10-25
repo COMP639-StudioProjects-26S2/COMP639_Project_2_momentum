@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 
 from momentum import create_app
 
-
 PROJECT_ROW = (
     42, "Launch", "collaborator", "Shared launch project", None,
     datetime(2026, 9, 1, tzinfo=timezone.utc), None,
@@ -64,6 +63,50 @@ class ProjectLeaderboardTests(unittest.TestCase):
         self.assertNotIn("ua.project_id = pm.project_id", query)
         self.assertIn("SUM(ad.points)", query)
         self.assertNotIn("time_entries", query)
+
+    def test_member_avatars_use_each_users_equipped_border(self):
+        self.sign_in()
+        rows = [LEADERBOARD_ROWS[0] + ("alex.png", "gold"),
+                LEADERBOARD_ROWS[1] + (None, "teal")]
+        connection, _ = self.connection(PROJECT_ROW, rows)
+        with patch("momentum.routes.projects.get_db", return_value=connection):
+            response = self.client.get("/projects/42/leaderboard")
+        self.assertIn(b'reward-border-gold', response.data)
+        self.assertIn(b'/projects/42/users/7/image', response.data)
+        self.assertIn(b'reward-border-teal', response.data)
+        self.assertNotIn(b'/projects/42/users/9/image', response.data)
+
+    def test_avatar_requires_project_access(self):
+        self.sign_in()
+        connection, cursor = self.connection(None)
+        with patch("momentum.routes.projects.get_db", return_value=connection):
+            response = self.client.get("/projects/42/users/7/image")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(cursor.execute.call_count, 1)
+
+    def test_avatar_rejects_missing_or_unsafe_images(self):
+        self.sign_in()
+        for image_row in (None, (None,), ("../private.png",)):
+            connection, cursor = self.connection(PROJECT_ROW)
+            cursor.fetchone.side_effect = [PROJECT_ROW, image_row]
+            with patch("momentum.routes.projects.get_db", return_value=connection):
+                response = self.client.get("/projects/42/users/7/image")
+            self.assertEqual(response.status_code, 404)
+
+    def test_avatar_serves_visible_contributors_image(self):
+        self.sign_in()
+        connection, cursor = self.connection(PROJECT_ROW)
+        cursor.fetchone.side_effect = [PROJECT_ROW, ("alex.png",)]
+        with patch("momentum.routes.projects.get_db", return_value=connection), patch(
+            "momentum.routes.projects.send_from_directory", return_value="image"
+        ) as serve:
+            response = self.client.get("/projects/42/users/7/image")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(serve.call_args.args[1], "alex.png")
+        query, parameters = cursor.execute.call_args.args
+        self.assertIn("FROM project_members", query)
+        self.assertIn("FROM time_entries", query)
+        self.assertEqual(parameters, (7, 42, 42))
 
     def test_rules_and_tie_breakers_are_clearly_stated(self):
         self.sign_in()

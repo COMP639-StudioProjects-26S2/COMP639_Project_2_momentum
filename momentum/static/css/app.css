@@ -4355,9 +4355,9 @@ input {
 .leaderboard-table th { padding: 0.65rem 0.8rem; border-bottom: 1px solid #dbe4eb; color: var(--momentum-muted); font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; }
 .leaderboard-table td { padding: 0.85rem 0.8rem; border-bottom: 1px solid #edf1f4; color: var(--momentum-ink); }
 .leaderboard-table tbody tr:last-child td { border-bottom: 0; }
-.leaderboard-table td:nth-child(2) strong,
-.leaderboard-table td:nth-child(2) span { display: block; }
-.leaderboard-table td:nth-child(2) span { margin-top: 0.1rem; color: var(--momentum-muted); font-size: 0.76rem; }
+.leaderboard-member-name strong,
+.leaderboard-member-name span { display: block; }
+.leaderboard-member-name span { margin-top: 0.1rem; color: var(--momentum-muted); font-size: 0.76rem; }
 .leaderboard-current-user { background: #f1f8fc; }
 .leaderboard-rank { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; background: #eef2f5; color: var(--momentum-navy); font-size: 0.8rem; font-weight: 850; }
 .leaderboard-rank-1 { background: #fff0b8; color: #a66f00; }
@@ -6957,3 +6957,8 @@ input {
   .plan-choice-grid { grid-template-columns: 1fr; }
   .checkout-flow .plan-option { min-height: auto; }
 }
+
+/* Shared project identities keep equipped borders beside readable names. */
+.project-user-identity { display: flex; align-items: center; gap: 0.75rem; }
+.project-user-identity > span, .leaderboard-member-name { overflow-wrap: anywhere; min-width: 0; }
+.project-user-identity-large .user-avatar { width: 2.25rem; height: 2.25rem; }

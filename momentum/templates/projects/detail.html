@@ -1,3 +1,4 @@
+{% from "projects/_avatar.html" import project_avatar with context %}
 {% extends "base.html" %}
 
 {% block title %}{{ project.name }} | Momentum{% endblock %}
@@ -218,7 +219,7 @@
             <tbody>
               {% for entry in entries %}
                 <tr id="time-entry-{{ entry.time_entry_id }}">
-                  <td>{{ entry.username }}</td>
+                  <td><div class="project-user-identity">{{ project_avatar(entry) }}<span>{{ entry.username }}</span></div></td>
                   <td>{{ entry.start_timestamp }}</td>
                   <td>{{ entry.end_timestamp }}</td>
                   <td>{{ entry.duration_hours }} hours</td>

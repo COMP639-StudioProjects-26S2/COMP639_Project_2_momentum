@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 from momentum import create_app
+
 PROJECT_ID = 101
 
 
@@ -38,13 +39,15 @@ class ProjectTimeEntryVisibilityTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.return_value = (101, "Shared project", "owner", "Demo")
         cursor.fetchall.return_value = [
-            (1, 50, "former member", start, start + timedelta(minutes=90), "Testing", "Regression")
+            (1, 50, "former member", start, start + timedelta(minutes=90), "Testing", "Regression", [], "former.png", "silver")
         ]
         with patch("momentum.routes.projects.get_db", return_value=connection):
             response = self.client.get(self.entries_url)
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"former member", response.data)
+        self.assertIn(b"/projects/101/users/50/image", response.data)
+        self.assertIn(b"reward-border-silver", response.data)
         self.assertIn(b"1.50 hours", response.data)
         query = next(
             call.args[0]

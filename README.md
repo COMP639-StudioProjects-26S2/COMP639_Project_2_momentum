@@ -15,6 +15,16 @@ The project is intended to provide a usable end-to-end workflow for planning wor
 - **Subscriptions:** view plans, manage trials and Premium status, review payment history and receipts, and enforce feature limits.
 - **AI metric insights:** generate insights for task metrics when an OpenRouter API key is configured.
 
+## Application preview
+
+The deployed demonstration is available at
+[momentum2.pythonanywhere.com](https://momentum2.pythonanywhere.com/).
+
+![Momentum public landing page](docs/screenshots/momentum-home.jpg)
+
+The demo accounts below provide repeatable examples of subscription and project
+permissions after the local seed has been applied.
+
 
 ## Technology
 
@@ -77,6 +87,51 @@ The project is intended to provide a usable end-to-end workflow for planning wor
    ```
 
 8. Open `http://127.0.0.1:5000` in a browser.
+
+## Demo accounts and permission testing
+
+Running `sql/database_seed.sql` creates a consistent local demonstration data
+set. Every seeded user has the password `Momentum123!`. The three accounts
+below cover the main subscription states as well as Owner, Collaborator, and
+Viewer access. Project IDs are stable after a fresh seed because the script
+resets the application tables and their identities.
+
+| Username | Email | Effective subscription | Useful project access | Recommended checks |
+| --- | --- | --- | --- | --- |
+| `demo_user_1` | `demo.user.1@momentum.local` | Premium | Owner: `1`, `2`, `101`; Collaborator: `150`; Viewer: `135` | Premium features, subscription management, Owner controls, and role comparisons. |
+| `demo_user_2` | `demo.user.2@momentum.local` | Active Trial | Owner: `3`, `4`, `102`; Collaborator: `101`; Viewer: `136` | Trial access, task and Metric workflows, and confirming that a Viewer remains read-only even with an active Trial. |
+| `sean.hall` | `sean.hall@momentum.local` | Expired Trial (effective Free) | Owner: `5`, `6`, `103`; Collaborator: `102`; Viewer: `137` | Expiry behaviour: historical Premium data remains visible, while new Premium actions and direct mutation requests are blocked. |
+
+Subscription access and project roles are separate permission dimensions. The
+application checks both on the server for each protected request; hiding a
+button in the browser is not treated as security.
+
+| Permission dimension | Expected behaviour |
+| --- | --- |
+| Free or expired | Can use core time tracking, projects, and permitted basic exports. Premium-only creation and mutation actions are locked, while retained historical records remain visible where required. |
+| Active Trial | Receives the same feature access as Premium until the stored trial expiry time. A used or expired trial cannot be started again. |
+| Premium | Can use Premium features while the paid period is active. Cancellation retains access until the current period ends. |
+| Owner | Can manage the project and membership, and can perform the project-level task actions allowed by the subscription rules. |
+| Collaborator | Can contribute time and work with tasks but cannot perform Owner-only project or membership operations. |
+| Viewer | Has read-only project visibility. Mutation controls are hidden and the corresponding routes reject direct requests. |
+
+A short manual permission check can be completed with the following sequence:
+
+1. Sign in as `demo_user_2` and open project `101` to test an active Trial user
+   acting as a Collaborator.
+2. Open project `136` with the same account to confirm that Trial access does
+   not override the Viewer role.
+3. Sign in as `sean.hall` and open project `103` to confirm that an Owner with
+   an expired Trial can see retained history but cannot perform a new
+   Premium-only action.
+4. Sign in as `demo_user_1` and compare project `150` (Collaborator) with
+   project `135` (Viewer), keeping the Premium subscription constant.
+
+The seed is intended only for a disposable local database: it clears and
+recreates Momentum application data. Deployed environments may contain the
+same usernames with manually adjusted subscription dates, so verify their
+current state before a live demonstration. Migration `014_streak_rewards.sql`
+also provides the specialised reward accounts documented later in this file.
 
 ## Configuration
 
